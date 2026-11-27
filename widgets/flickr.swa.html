@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Flickr</title>
+    <meta name="author" content="tinyvibes" />
+    <meta name="description" content="Flickr photos for a tag or a photostream, as slides." />
+    <meta name="version" content="1.7" />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="autoRefresh" content="30" />
+    <meta name="debugMode" content="false" />
+    <link rel="icon" href="img/photos.svg" />
+    <style>
+      .flickr {
+        text-align: center;
+        padding: 2px 0 4px;
+      }
+      .flickr [hidden] {
+        display: none !important;
+      }
+      .flickr a img {
+        border: 0;
+      }
+
+      .flickr .flickr-arrows {
+        display: flex;
+        justify-content: center;
+        gap: 6px;
+        margin-bottom: 5px;
+      }
+      .flickr .flickr-arrow {
+        width: 22px;
+        height: 16px;
+        padding: 0;
+        cursor: pointer;
+        border: 0;
+        background: none;
+      }
+      .flickr .flickr-arrow[aria-disabled='true'] {
+        cursor: default;
+        opacity: 0.3;
+      }
+      .flickr .flickr-arrow:focus-visible {
+        outline: 2px solid var(--link, #1e5bb8);
+        outline-offset: 2px;
+      }
+      .flickr .flickr-arrow svg {
+        display: block;
+      }
+      .flickr .flickr-slide {
+        display: block;
+      }
+      .flickr .flickr-slide img {
+        display: block;
+        max-width: 100%;
+        max-height: 320px;
+        margin: 0 auto;
+        background: color-mix(in srgb, var(--text, #222) 14%, transparent);
+      }
+      .flickr .flickr-caption {
+        margin: 5px 6px 0;
+        color: var(--text, #333);
+      }
+      .flickr .flickr-caption a {
+        color: var(--link, #1e5bb8);
+      }
+      .flickr .flickr-count {
+        color: var(--muted, #757575);
+        font-size: 9px;
+      }
+
+      /* Down to the root's bottom, its padding inside: the grip in the widget's corner. */
+      .flickr .flickr-thumbbox {
+        margin-bottom: -4px;
+        padding-bottom: 4px;
+      }
+      .flickr .flickr-thumbs {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+        gap: 3px;
+        max-width: 360px;
+        margin: 0 auto;
+      }
+      .flickr .flickr-thumbs a {
+        display: block;
+        aspect-ratio: 1;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--text, #222) 14%, transparent);
+      }
+      .flickr .flickr-thumbs img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .flickr .flickr-thumbs a:hover img {
+        opacity: 0.85;
+      }
+      .flickr .flickr-error {
+        color: var(--muted, #757575);
+        text-align: left;
+        margin: 0;
+      }
+      .flickr .flickr-error:empty {
+        display: none;
+      }
+      .flickr .flickr-waiting {
+        text-align: left;
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Tag or feed <input type="url" name="source" value="colorful" data-hint="A tag, or a Flickr feed’s address" /></label>
+      <label
+        >Layout
+        <select name="layout">
+          <option value="slides" selected>Slides</option>
+          <option value="thumbnails">Thumbnails</option>
+        </select>
+      </label>
+      <label
+        >Open in
+        <select name="open">
+          <option value="flickr" selected>Flickr site</option>
+          <option value="full">Full resolution</option>
+        </select>
+      </label>
+      <label>Items <input type="range" name="count" min="1" max="20" step="1" value="12" data-when="layout=thumbnails" /></label>
+    </form>
+    <div class="flickr">
+      <p class="flickr-waiting">Loading…</p>
+      <!-- Read out when it says something (SWA 14): there from the start, empty and out of the way until then. -->
+      <p class="flickr-error" role="status"></p>
+      <div class="flickr-slides" hidden>
+        <div class="flickr-arrows">
+          <button type="button" class="flickr-arrow" data-step="-1" title="Previous" aria-label="Previous">
+            <!-- The green arrows of the original. -->
+            <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true">
+              <defs>
+                <linearGradient id="fa" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#9be35a" />
+                  <stop offset="1" stop-color="#35a012" />
+                </linearGradient>
+              </defs>
+              <path d="M1.5 8L9 1.5V5h11v6H9v3.5z" fill="url(#fa)" stroke="#27730c" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button type="button" class="flickr-arrow" data-step="1" title="Next" aria-label="Next" autofocus>
+            <svg width="22" height="16" viewBox="0 0 22 16" aria-hidden="true">
+              <path transform="translate(22 0) scale(-1 1)" d="M1.5 8L9 1.5V5h11v6H9v3.5z" fill="url(#fa)" stroke="#27730c" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <a class="flickr-slide" target="_blank"><img alt="" /></a>
+        <p class="flickr-caption"></p>
+        <div class="flickr-count"></div>
+      </div>
+      <!-- The thumbnails' box, the widget's whole width: the corner grip goes in its corner. -->
+      <div class="flickr-thumbbox" hidden><div class="flickr-thumbs"></div></div>
+      <template class="flickr-thumb"
+        ><a target="_blank"><img alt="" loading="lazy" /></a
+      ></template>
+      <template class="flickr-title"><a class="ext-link" target="_blank"></a></template>
+    </div>
+    <script>
+      /*
+        A Flickr feed URL or a tag, shown as "Slides" (arrows and the photo's description, one photo at a time) or
+        "Thumbnails" (the corner grip sets how many show, in whole rows; Items follows it). Pictures open on Flickr or
+        in full resolution. The slides and thumbnails are markup in the file, updated in place, so the arrows keep the
+        keyboard focus (at either end an arrow says it's unavailable instead of leaving the Tab order).
+      */
+      const Flickr = {
+        slide: 0,
+        feed: null,
+        // The feed's address drawn (a failed refresh of the same feed keeps it).
+        url: '',
+        // The thumbnails' photos and how many can show (the grip adds the rest as it's dragged).
+        photos: [],
+        most: 0,
+        gripped: false,
+
+        // A feed URL as is; anything else is a tag (or several, comma-separated).
+        feedUrl() {
+          const source = String(widget.settings.get('source') || '').trim();
+          if (/^https?:\/\//i.test(source)) return source;
+          if (/^www\./i.test(source)) return 'https://' + source;
+          return (
+            'https://www.flickr.com/services/feeds/photos_public.gne?format=rss2&tags=' + encodeURIComponent(source.replace(/\s*,\s*/g, ',') || 'colorful')
+          );
+        },
+
+        // Flickr image URLs end in a size letter: _q is a 150px square, _z 640px, _b 1024px.
+        sized(url, size) {
+          return url ? url.replace(/_[a-z]\.(jpg|png|gif)$/i, '_' + size + '.$1') : null;
+        },
+
+        // An item of the content feed, as the widget reads it: its link, title, HTML and picture.
+        item(it) {
+          return {
+            link: typeof it.url === 'string' ? it.url : typeof it.external_url === 'string' ? it.external_url : '',
+            title: typeof it.title === 'string' ? it.title : '',
+            content: typeof it.content_html === 'string' ? it.content_html : typeof it.summary === 'string' ? it.summary : '',
+            image: typeof it.image === 'string' ? it.image : '',
+          };
+        },
+
+        // The feed's HTML is parsed, never inserted: nothing in it runs.
+        // It's "<p>AUTHOR posted a photo:</p><p><a><img/></a></p>" then the photo's description.
+        parse(item) {
+          const doc = new DOMParser().parseFromString(item.content || '', 'text/html');
+          let paragraphs = [...doc.body.children];
+          const byline = paragraphs[0] && /posted a photo/i.test(paragraphs[0].textContent) ? paragraphs.shift() : null;
+          const img = doc.querySelector('img');
+          paragraphs = paragraphs.filter((p) => !p.querySelector('img'));
+          const author = byline && byline.querySelector('a');
+          return {
+            image: item.image || (img && Flickr.sized(img.getAttribute('src'), 'b')),
+            author: author ? author.textContent : '',
+            description: paragraphs
+              .map((p) => p.textContent.trim())
+              .join(' ')
+              .trim(),
+          };
+        },
+
+        // An http(s) address, or none: what the feed gives is never taken as is.
+        web(url) {
+          return /^https?:\/\//i.test(url || '') ? url : null;
+        },
+
+        target(item, photo) {
+          return Flickr.web(widget.settings.get('open') === 'full' && photo.image ? photo.image : item.link);
+        },
+
+        link(a, href) {
+          if (href) a.href = href;
+          else a.removeAttribute('href');
+        },
+
+        truncate(text, length) {
+          return text.length > length ? text.slice(0, length - 3) + '...' : text;
+        },
+
+        part(name) {
+          return widget.body.querySelector('.flickr-' + name);
+        },
+
+        // Which part shows: waiting, error, slides or thumbs.
+        show(name) {
+          for (const n of ['waiting', 'slides', 'thumbbox']) Flickr.part(n).hidden = n !== name;
+          Flickr.part('error').textContent = name === 'error' ? 'No photos found. Enter a tag like "flower", or the URL of a Flickr photostream feed.' : '';
+        },
+
+        slides(items) {
+          Flickr.slide = Math.max(0, Math.min(Flickr.slide, items.length - 1));
+          const item = items[Flickr.slide];
+          const photo = Flickr.parse(item);
+          const [back, next] = Flickr.part('arrows').children;
+          back.setAttribute('aria-disabled', String(Flickr.slide === 0));
+          next.setAttribute('aria-disabled', String(Flickr.slide === items.length - 1));
+
+          const link = Flickr.part('slide');
+          Flickr.link(link, Flickr.target(item, photo));
+          link.title = item.title;
+          const img = link.querySelector('img');
+          const src = Flickr.web(photo.image);
+          img.hidden = !src;
+          if (src) img.src = Flickr.sized(src, 'z');
+          else img.removeAttribute('src');
+          img.alt = item.title;
+
+          // Its description when it has one, as in the original, else its title and author.
+          const caption = Flickr.part('caption');
+          if (photo.description) caption.textContent = Flickr.truncate(photo.description, 200);
+          else {
+            const a = widget.body.querySelector('template.flickr-title').content.firstElementChild.cloneNode(true);
+            Flickr.link(a, Flickr.web(item.link));
+            a.textContent = item.title || 'Untitled';
+            caption.replaceChildren(a);
+            if (photo.author) caption.append(' by ' + photo.author);
+          }
+          Flickr.part('count').textContent = Flickr.slide + 1 + ' / ' + items.length;
+          Flickr.show('slides');
+        },
+
+        thumb(i) {
+          const p = Flickr.photos[i];
+          const a = widget.body.querySelector('template.flickr-thumb').content.firstElementChild.cloneNode(true);
+          Flickr.link(a, Flickr.target(p.item, p.photo));
+          a.title = p.item.title + (p.photo.author ? ' by ' + p.photo.author : '');
+          const img = a.querySelector('img');
+          img.src = Flickr.sized(p.photo.image, 'q');
+          img.alt = p.item.title;
+          return a;
+        },
+
+        thumbnails(items) {
+          const grid = Flickr.part('thumbs');
+          Flickr.photos = items.map((item) => ({ item, photo: Flickr.parse(item) })).filter((p) => Flickr.web(p.photo.image));
+          // Its settings offer no more than the feed has.
+          if (Flickr.photos.length) widget.setMaxValue('count', Flickr.photos.length);
+          const pref = widget.getPreference('count');
+          Flickr.most = Math.min(Flickr.photos.length, Number(pref && pref.max) || 20);
+          const count = Math.max(1, Math.round(Number(widget.settings.get('count'))) || 12);
+          const shown = Math.min(Flickr.most, count);
+          grid.replaceChildren(...Array.from({ length: shown }, (_, i) => Flickr.thumb(i)));
+          Flickr.show('thumbbox');
+          // The corner grip: drag for more thumbnails or fewer. The grip keeps the items whose
+          // middle is above its edge, so a grid settles on whole rows (the last one may be short
+          // when the feed runs out). Set once, on the thumbnails' box (hidden with it in the Slides layout).
+          if (!Flickr.gripped) {
+            Flickr.gripped = true;
+            widget.countGrip(Flickr.part('thumbbox'), '.flickr-thumbs a', {
+              setting: 'count',
+              onStart: () => {
+                for (let j = grid.children.length; j < Flickr.most; j++) grid.append(Flickr.thumb(j));
+              },
+              onDone: (n) => {
+                while (grid.children.length > n) grid.lastChild.remove();
+                widget.settings.set('count', Math.min(Math.max(Math.round(Number(n)) || 1, 1), 20));
+              },
+            });
+          }
+        },
+
+        render() {
+          const items = Flickr.feed ? Flickr.feed.items : [];
+          if (!items.length) return Flickr.show('error');
+          if (widget.settings.get('layout') === 'thumbnails') Flickr.thumbnails(items);
+          else Flickr.slides(items);
+        },
+
+        draw(feed) {
+          Flickr.feed = { items: (feed && Array.isArray(feed.items) ? feed.items : []).map(Flickr.item) };
+          if (feed && typeof feed.title === 'string' && feed.title) widget.setTitle(feed.title.replace(/^Recent Uploads tagged /, 'Flickr: '));
+          Flickr.render();
+        },
+
+        load(event, fresh) {
+          const url = Flickr.feedUrl();
+          return widget.fetchFeed(url, { signal: event.signal, fresh }).then(
+            (feed) => {
+              if (event.signal && event.signal.aborted) return;
+              Flickr.url = url;
+              Flickr.draw(feed);
+            },
+            (error) => {
+              if (error && error.name === 'AbortError') return;
+              widget.log('flickr: feed failed', error);
+              // The same feed's photos stay drawn; another feed (its source changed), or none yet: the photos it
+              // couldn't find.
+              if (!Flickr.feed || Flickr.url !== url) {
+                Flickr.url = url;
+                Flickr.draw(null);
+              }
+            },
+          );
+        },
+      };
+
+      widget.addEventListener('load', (event) => {
+        Flickr.part('arrows').addEventListener('click', (e) => {
+          const button = e.target.closest('.flickr-arrow');
+          if (!button || button.getAttribute('aria-disabled') === 'true') return;
+          Flickr.slide += Number(button.dataset.step);
+          Flickr.render();
+        });
+        Flickr.slide = 0;
+        event.waitUntil(Flickr.load(event, false));
+      });
+      widget.addEventListener('refresh', (event) => {
+        Flickr.slide = 0;
+        event.waitUntil(Flickr.load(event, true));
+      });
+    </script>
+  </body>
+</html>

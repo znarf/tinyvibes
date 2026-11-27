@@ -1,0 +1,512 @@
+/* The page, light only. The variables a module may read
+   (SWA 4.7) are plain colors: a frame is given them as written. */
+:root {
+  color-scheme: light;
+  --text: #333333;
+  --muted: #888888;
+  --link: #000000;
+  --link-visited: #000000;
+  --bg: #ffffff;
+  --widget-bg: #ffffff;
+  --border: #eeeeee;
+  --hover: #eff5ff;
+  --accent: #ff6600;
+  --accent-ink: #ff6600;
+  --accent-glow: #ff934b;
+  --font-body: Tahoma, Verdana, Arial, Helvetica, sans-serif;
+  --title: #00368f;
+  --bar: #eff5ff;
+  --frame: #79a7e2;
+}
+
+[hidden] {
+  display: none !important;
+}
+* {
+  margin: 0;
+  padding: 0;
+}
+html {
+  font: 11px var(--font-body);
+}
+body {
+  padding: 7px 10px 4px;
+  color: var(--text);
+  background: #f4f4f4;
+}
+input,
+select,
+button,
+textarea {
+  font: 11px var(--font-body);
+  color: var(--text);
+}
+img {
+  border: 0;
+}
+:focus-visible {
+  outline: 1px dotted #333;
+  outline-offset: 1px;
+}
+
+/* A button that looks like the page's links: grey, underlined in light grey, orange under the pointer. */
+.link {
+  border: 0;
+  border-bottom: 1px solid #ddd;
+  background: none;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 18px;
+}
+/* "Add content": its icon, a gap, and the words underlined as the links are. */
+#add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  line-height: 16px;
+}
+#add span {
+  border-bottom: 1px solid #ddd;
+}
+#add:hover span {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.page-heading {
+  margin: 0 auto;
+  text-align: center;
+  color: #549b3f;
+  font:
+    17px Georgia,
+    serif;
+}
+#page-title {
+  padding: 3px 5px;
+  cursor: text;
+}
+#page-title:hover {
+  background: #fff;
+  outline: 1px solid #ddd;
+}
+#page-title.placeholder {
+  color: #9bc48f;
+}
+#page-title-input {
+  width: 320px;
+  padding: 2px 3px 0;
+  text-align: center;
+  color: #549b3f;
+  font:
+    17px Georgia,
+    serif;
+}
+
+.layout {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 15px;
+}
+main {
+  flex: 1;
+  min-width: 0;
+}
+#empty {
+  margin: 80px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* The "Add content" panel: a light grey frame around a thin grey line. */
+#panel {
+  position: sticky;
+  top: 5px;
+  flex: 0 0 220px;
+  margin: 5px 7px 0 0;
+  padding: 1px;
+  border: 3px solid #eee;
+  outline: 1px solid #aaa;
+  outline-offset: -4px;
+  background: #fff;
+}
+.panel-body {
+  position: relative;
+  margin: 3px;
+  padding-bottom: 5px;
+  background: #eff5ff;
+}
+.panel-body .close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.panel-body hr {
+  margin: 10px 6px 8px;
+  border: 0;
+  border-top: 1px solid #c7dcff;
+}
+.add-feed {
+  padding: 5px 7px 0;
+}
+.add-feed h2 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  font: bold 11px var(--font-body);
+}
+.field-label {
+  display: block;
+  font-weight: bold;
+  padding-bottom: 3px;
+}
+.field-row {
+  display: flex;
+  margin-bottom: 8px;
+}
+.field-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 2px 0;
+  margin-right: 5px;
+}
+.field-row button {
+  padding: 1px 4px;
+}
+.add-feed input[type='file'] {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  font-weight: normal;
+}
+.widget-list {
+  list-style: none;
+}
+.widget-list li {
+  position: relative;
+  padding: 2px 2px 0 7px;
+}
+.widget-list li > button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  font-weight: bold;
+  line-height: 1.4em;
+  cursor: pointer;
+  text-align: left;
+}
+.widget-list li > button span {
+  border-bottom: 1px solid #ddd;
+}
+.widget-list li > button:hover span {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.widget-list .icon {
+  width: 16px;
+  height: 16px;
+}
+/* A file opened from the panel, kept in this browser: it can be forgotten. */
+.widget-list li:has(.forget) {
+  display: flex;
+  align-items: center;
+}
+.widget-list .forget {
+  margin-left: auto;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.widget-list li:not(:hover, :focus-within) .forget {
+  opacity: 0;
+}
+.open {
+  padding: 0 7px;
+}
+.open-file {
+  padding: 1px 4px;
+}
+/* A module's description, beside the panel, in a box. */
+.widget-list .about {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  z-index: 2;
+  width: 200px;
+  margin-left: 8px;
+  padding: 6px 8px;
+  border: 3px solid #eee;
+  outline: 1px solid #888;
+  outline-offset: -4px;
+  background: #fff;
+  pointer-events: none;
+  visibility: hidden;
+}
+.widget-list li:is(:hover, :has(:focus-visible)) .about {
+  visibility: visible;
+}
+
+/* The columns and the modules. */
+#columns {
+  display: flex;
+  align-items: flex-start;
+}
+.column {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 60vh; /* an empty column can be dropped into */
+}
+/* A module: a light grey frame around a thin blue line. */
+.widget {
+  margin: 5px;
+  padding: 1px;
+  border: 3px solid #eee;
+  outline: 1px solid var(--frame);
+  outline-offset: -4px;
+  background: #fff;
+}
+.widget-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 1.8em;
+  padding: 0 2px;
+  background: var(--bar);
+  cursor: move;
+  touch-action: none; /* a finger drags the module */
+  user-select: none;
+}
+.widget-bar button {
+  flex: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+}
+.widget-bar .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 3px;
+}
+.widget-bar h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: bold 11px var(--font-body);
+  color: var(--title);
+}
+.widget-bar .title {
+  cursor: move;
+}
+.widget-bar .count {
+  margin-left: 4px;
+  color: #c00;
+}
+.widget:not(.collapsed) .count {
+  display: none;
+}
+.widget-bar .edit {
+  padding: 0 5px;
+  color: #858585;
+  text-decoration: underline;
+  line-height: normal;
+}
+.widget-bar .edit:hover {
+  color: var(--accent);
+}
+.widget-bar .refresh {
+  padding: 0 3px;
+}
+/* The controls show when the title bar is under the pointer, as they did. */
+.widget-bar :is(.refresh, .edit, .close) {
+  visibility: hidden;
+}
+.widget-bar:is(:hover, :focus-within) :is(.refresh, .edit, .close),
+.widget:has(.widget-settings:not([hidden])) .edit {
+  visibility: visible;
+}
+.widget[aria-busy='true'] .refresh img {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.collapsed :is(.widget-body, .widget-settings) {
+  display: none;
+}
+
+.widget-settings {
+  margin: 0 2px 2px;
+  padding: 10px 10px 4px;
+  background: #eff5ff;
+  border-top: 1px solid #d3e2f4;
+  border-bottom: 1px solid #b9d0ed;
+}
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 7px;
+  margin-bottom: 6px;
+}
+.setting label {
+  flex: 0 0 30%;
+  font-weight: bold;
+}
+.setting :is(input, select, textarea) {
+  flex: 1;
+  min-width: 0;
+  padding: 1px 2px;
+}
+.setting input[type='checkbox'] {
+  flex: none;
+}
+.setting small {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+.widget-body iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+.error {
+  padding: 7px;
+  color: #900;
+}
+
+.page-footer {
+  margin: 30px 0 4px;
+  text-align: center;
+}
+.footer-name {
+  padding: 2px 5px;
+  color: #888;
+  background: #fff;
+  border: 2px solid #ebebeb;
+  border-right-width: 1px;
+}
+.footer-name .badge {
+  color: #ff934b;
+}
+.footer-tagline {
+  padding: 2px 5px;
+  color: #aaa;
+  background: #fafafa;
+  border: 2px solid #ebebeb;
+  border-left: 0;
+}
+.footer-tagline a {
+  color: inherit;
+}
+.footer-tagline a:hover {
+  color: var(--accent);
+}
+/* Export and Import: two grey links under the footer, out of the way. */
+.footer-tools {
+  margin-top: 8px;
+  color: #ccc;
+  font-size: 10px;
+}
+.footer-tools .link {
+  color: #aaa;
+}
+.footer-tools .link:hover {
+  color: var(--accent);
+}
+
+/* Before an imported page replaces this one. */
+#replace {
+  max-width: min(400px, calc(100vw - 32px));
+  margin: auto; /* centred, which the reset's margin took away */
+  padding: 10px 14px;
+  border: 3px solid #eee;
+  outline: 1px solid #888;
+  outline-offset: -4px;
+}
+#replace::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+#replace h2 {
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+#replace p {
+  margin-bottom: 6px;
+}
+#replace .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+#replace .save-first {
+  margin-right: auto;
+}
+
+#status {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  max-width: 340px;
+  padding: 4px 8px;
+  border: 1px solid #000;
+  background: lightyellow;
+}
+#status:empty {
+  display: none;
+}
+
+/* While a module is dragged, frames don't catch the pointer; where it will go is a dashed red line. */
+.dragging iframe {
+  pointer-events: none;
+}
+.dragging {
+  cursor: move;
+}
+.sortable-ghost {
+  border: 1px dashed #f00;
+  outline: 0;
+  margin: 2px;
+}
+.sortable-ghost > * {
+  visibility: hidden;
+}
+.sortable-fallback {
+  opacity: 0.8;
+}
+
+@media (max-width: 640px) {
+  #panel {
+    position: fixed;
+    inset: 5px auto auto 5px;
+    z-index: 3;
+  }
+  .widget-list .about {
+    display: none;
+  }
+}

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>To Do List</title>
+    <meta
+      name="description"
+      content="Add items you have to do in a neat list, check'em when it's done, they'll remain with a line-through for a day then go away."
+    />
+    <meta name="apiVersion" content="1.0" />
+    <link rel="icon" href="img/todolist.svg" />
+
+    <!-- A to do list: a title, tasks ticked and struck through. -->
+    <style>
+      .todo ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .todo li {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 0;
+        border-bottom: 1px solid #eff5ff;
+      }
+      .todo li::before {
+        content: none;
+      }
+      .todo li span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .todo .done span {
+        text-decoration: line-through;
+        color: #888;
+      }
+      .todo li button {
+        border: 0;
+        padding: 0 2px;
+        background: none;
+        cursor: pointer;
+        line-height: 0;
+      }
+      .todo li:not(:hover, :focus-within) button {
+        visibility: hidden;
+      }
+      .todo form {
+        display: flex;
+        gap: 5px;
+        margin-top: 6px;
+      }
+      .todo form input {
+        flex: 1;
+        min-width: 0;
+        font: inherit;
+      }
+      .todo form button {
+        font: inherit;
+      }
+      .todo .empty {
+        margin: 0;
+        color: #888;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Title <input type="text" name="title" value="" /></label>
+      <input type="hidden" name="items" value="[]" />
+    </form>
+    <div class="todo">
+      <p class="empty">Nothing to do!</p>
+      <ul></ul>
+      <form>
+        <input name="task" aria-label="New task" placeholder="New task" maxlength="150" />
+        <button>Add</button>
+      </form>
+    </div>
+    <script>
+      const DAY = 24 * 3600 * 1000;
+      const Todo = {
+        /** The tasks, `{ text, done }`, `done` the time it was ticked; those ticked over a day ago gone. */
+        items() {
+          let items;
+          try {
+            items = JSON.parse(String(widget.settings.get('items')));
+          } catch {
+            items = [];
+          }
+          return (Array.isArray(items) ? items : []).filter(
+            (item) => typeof item?.text === 'string' && !(item.done && Date.now() - item.done > DAY),
+          );
+        },
+        save(items) {
+          widget.settings.set('items', JSON.stringify(items));
+          Todo.draw();
+        },
+        draw() {
+          const title = String(widget.settings.get('title') ?? '').trim();
+          widget.setTitle(title ? `To Do List : ${title}` : 'To Do List');
+          const items = Todo.items();
+          widget.body.querySelector('.empty').hidden = items.length > 0;
+          widget.body.querySelector('ul').replaceChildren(
+            ...items.map((item, index) => {
+              const box = document.createElement('input');
+              box.type = 'checkbox';
+              box.checked = Boolean(item.done);
+              box.setAttribute('aria-label', item.text);
+              box.addEventListener('change', () => {
+                const all = Todo.items();
+                all[index] = { ...item, done: box.checked ? Date.now() : 0 };
+                Todo.save(all);
+              });
+              const text = document.createElement('span');
+              text.textContent = item.text;
+              const remove = document.createElement('button');
+              remove.type = 'button';
+              remove.title = 'Delete';
+              remove.setAttribute('aria-label', `Delete ${item.text}`);
+              remove.innerHTML = '<img src="img/delete.svg" alt="">';
+              remove.addEventListener('click', () => Todo.save(Todo.items().filter((_, i) => i !== index)));
+              const li = document.createElement('li');
+              li.className = item.done ? 'done' : '';
+              li.append(box, text, remove);
+              return li;
+            }),
+          );
+        },
+      };
+      widget.addEventListener('load', () => {
+        const form = widget.body.querySelector('form');
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const text = form.elements.task.value.trim();
+          if (!text) return;
+          Todo.save([...Todo.items(), { text, done: 0 }]);
+          form.elements.task.value = '';
+          form.elements.task.focus();
+        });
+        Todo.draw();
+      });
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        Todo.draw();
+      });
+      widget.addEventListener('refresh', Todo.draw);
+    </script>
+  </body>
+</html>

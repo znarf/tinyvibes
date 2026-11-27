@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Webnote</title>
+    <meta name="author" content="tinyvibes" />
+    <meta name="description" content="Some notes on your page, on pastel paper, their addresses made links." />
+    <meta name="keywords" content="note notepad text sticky" />
+    <meta name="maximizeWidth" content="560" />
+    <meta name="version" content="1.0" />
+    <meta name="apiVersion" content="1.0" />
+    <!-- The note's paper goes edge to edge, the host's padding left out (SWA 7.3.2). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="img/note.svg" />
+
+    <!--
+      A note, with two settings of its own: a title, and the paper's color, light yellow at first.
+    -->
+
+    <style>
+      .wn [hidden] {
+        display: none !important;
+      }
+      .wn .wn-text {
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 26px;
+        margin: 0;
+        padding: 6px 9px;
+        border: 0;
+        font: 11px/15px var(--font-body, Tahoma, Verdana, Geneva, sans-serif);
+        color: var(--text, light-dark(#333, #eee));
+        background: transparent;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        cursor: text;
+      }
+      .wn .wn-text a {
+        color: var(--link, light-dark(#00368f, #8ab4f8));
+        text-decoration: underline;
+      }
+      .wn .wn-placeholder,
+      .wn .wn-edit::placeholder {
+        color: inherit;
+        opacity: 1;
+      }
+      .wn.wn-paper .wn-text {
+        color: #333;
+        background: var(--module-paper);
+      }
+      .wn.wn-paper .wn-text a {
+        color: #00368f;
+      }
+      .wn {
+        position: relative;
+      }
+      /* The keyboard's way in (where it lands, Enter to edit): out of sight until it has the focus, then a small button
+         in the corner. A click on the note edits it too. */
+      .wn .wn-start {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+        padding: 1px 6px;
+        font: 11px var(--font-body, Tahoma, Verdana, sans-serif);
+        color: #222;
+        background: #fff;
+        border: 1px solid #8e99a6;
+        border-radius: 3px;
+      }
+      .wn .wn-start:not(:focus) {
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+        border: 0;
+      }
+      .wn .wn-start:focus-visible {
+        outline: 2px solid var(--link, light-dark(#00368f, #8ab4f8));
+        outline-offset: 1px;
+      }
+      .wn .wn-edit {
+        resize: none;
+        overflow: hidden;
+        outline: none;
+      }
+      /* Where the keyboard is while editing: a faint dotted line inside the note's edge. */
+      .wn .wn-edit:focus-visible {
+        outline: 1px dotted currentColor;
+        outline-offset: -3px;
+      }
+      .wn .wn-over {
+        margin: 0;
+        padding: 0 9px 6px;
+        font: 11px/15px var(--font-body, Tahoma, Verdana, Geneva, sans-serif);
+        color: light-dark(#b00020, #ff8a80);
+      }
+      .wn.wn-paper .wn-over {
+        color: #b00020;
+        background: var(--module-paper);
+      }
+      .wn .wn-edit:focus::placeholder {
+        color: #aaa;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Title <input type="text" name="title" value="" /></label>
+      <label
+        >Color
+        <select name="color">
+          <option value="#ffffff">White</option>
+          <option value="#ffffe0" selected>Yellow</option>
+          <option value="#eeffe0">Green</option>
+          <option value="#ffe0e1">Pink</option>
+          <option value="#e0e0ff">Blue</option>
+          <option value="#fee8bd">Orange</option>
+        </select></label
+      >
+      <input type="hidden" name="text" value="" />
+    </form>
+    <div class="wn">
+      <!-- Entered with the keyboard: Edit, then the note's links in the Tab order. -->
+      <button type="button" class="wn-start" autofocus>Edit the note</button>
+      <div class="wn-text wn-view" title="Edit"></div>
+      <textarea class="wn-text wn-edit" placeholder="Type your text here" spellcheck="false" maxlength="20000" aria-label="Note" hidden></textarea>
+      <p class="wn-over" role="status"></p>
+    </div>
+    <script>
+      const Note = {
+        // Web addresses (http://…, https://…, www.…) and email addresses, as the webnote detected them.
+        LINK: /\b(?:https?:\/\/[^\s<]+|www\.[^\s<]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)/gi,
+        TRAILING: /[.,;:!?)\]'"»]+$/,
+        timer: 0,
+        /** Text typed but not saved: over a setting's 20,000 characters (a note kept longer by the native widget). */
+        draft: null,
+        MAX: 20000,
+
+        saved: () => String(widget.settings.get('text') ?? ''),
+        el: (cls) => widget.body.querySelector(`.${cls}`),
+
+        /** The text, its addresses as links: text nodes and `a` elements, never markup. */
+        linkify(text) {
+          const out = [];
+          let last = 0;
+          for (const match of text.matchAll(Note.LINK)) {
+            const url = match[0].replace(Note.TRAILING, '');
+            out.push(text.slice(last, match.index));
+            const a = document.createElement('a');
+            a.href = url.includes('@') && !/^https?:/i.test(url) ? `mailto:${url}` : /^www\./i.test(url) ? `http://${url}` : url;
+            a.target = '_blank';
+            a.rel = 'noreferrer';
+            a.textContent = url;
+            out.push(a);
+            last = match.index + url.length;
+          }
+          out.push(text.slice(last));
+          return out;
+        },
+
+        show() {
+          const text = Note.draft ?? Note.saved();
+          Note.el('wn-over').textContent =
+            Note.draft === null ? '' : `Not saved: the note is over ${Note.MAX.toLocaleString('en')} characters. Shorten it to save it.`;
+          const view = Note.el('wn-view');
+          if (text) {
+            view.replaceChildren(...Note.linkify(text));
+          } else {
+            const empty = document.createElement('span');
+            empty.className = 'wn-placeholder';
+            empty.textContent = 'Type your text here';
+            view.replaceChildren(empty);
+          }
+        },
+
+        /** The editor takes exactly the height of the text, like the note it replaces. */
+        fit(area) {
+          area.style.height = '0';
+          area.style.height = `${area.scrollHeight}px`;
+        },
+
+        /** Saved, unless it's over the limit: then kept as typed here and said, the saved text left whole. */
+        save(value) {
+          clearTimeout(Note.timer);
+          if (value.length > Note.MAX) {
+            Note.draft = value;
+            return;
+          }
+          Note.draft = null;
+          if (value !== Note.saved()) {
+            widget.settings.set('text', value);
+          }
+        },
+
+        edit() {
+          const view = Note.el('wn-view');
+          const area = Note.el('wn-edit');
+          area.value = Note.draft ?? Note.saved();
+          view.hidden = true;
+          area.hidden = false;
+          Note.fit(area);
+          area.focus();
+          area.setSelectionRange(area.value.length, area.value.length);
+        },
+
+        /** Back to the note, what was typed kept; `focus`: the keyboard back on Edit (Escape). */
+        done(focus) {
+          const view = Note.el('wn-view');
+          const area = Note.el('wn-edit');
+          if (area.hidden) {
+            return;
+          }
+          Note.save(area.value);
+          area.hidden = true;
+          view.hidden = false;
+          Note.show();
+          if (focus) {
+            Note.el('wn-start').focus();
+          }
+        },
+
+        /** The note on its paper, in its ink; its title in the title bar. */
+        paper() {
+          const color = String(widget.settings.get('color') || '#ffffe0');
+          document.documentElement.style.setProperty('--module-paper', color);
+          document.documentElement.style.background = color;
+          Note.el('wn').classList.add('wn-paper');
+          const title = String(widget.settings.get('title') ?? '').trim();
+          widget.setTitle(title ? `Webnote : ${title}` : 'Webnote');
+        },
+      };
+
+      // Wired once: a refresh (the menu's, or settings applied elsewhere) redraws, below.
+      widget.addEventListener('load', () => {
+        const view = Note.el('wn-view');
+        const area = Note.el('wn-edit');
+        // Links open; anywhere else starts editing.
+        view.addEventListener('click', (e) => {
+          if (!e.target.closest('a')) {
+            Note.edit();
+          }
+        });
+        Note.el('wn-start').addEventListener('click', () => Note.edit());
+        area.addEventListener('input', () => {
+          Note.fit(area);
+          clearTimeout(Note.timer);
+          const value = area.value;
+          Note.timer = setTimeout(() => Note.save(value), 600);
+        });
+        area.addEventListener('blur', () => Note.done(false));
+        area.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            Note.done(true);
+          }
+        });
+        Note.show();
+        Note.paper();
+      });
+
+      // The text changed in another copy of the page: shown in place, unless it's being edited here.
+      const redraw = () => {
+        if (Note.el('wn-edit').hidden) {
+          Note.draft = null;
+          Note.show();
+        }
+        Note.paper();
+      };
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        redraw();
+      });
+      widget.addEventListener('refresh', redraw);
+    </script>
+  </body>
+</html>

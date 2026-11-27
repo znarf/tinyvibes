@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Bookmarks</title>
+    <meta name="description" content="Keep your best bookmarks visible on your page, sorted by tag." />
+    <meta name="apiVersion" content="1.0" />
+    <link rel="icon" href="img/bookmark.svg" />
+
+    <!--
+      Bookmarks: links under a folded "My tags" bar, a tag shown at a
+      time, and a form to add one with its title, address and tags.
+    -->
+    <style>
+      .bm [hidden] {
+        display: none !important;
+      }
+      .bm .bar {
+        padding: 0 0 2px 4px;
+        background: #e5eeff;
+        border: 1px solid #c1d8ff;
+        border-top-color: #d5e5ff;
+        border-left-color: #d5e5ff;
+        cursor: pointer;
+        font: inherit;
+        width: 100%;
+        text-align: left;
+        color: inherit;
+      }
+      .bm .tags {
+        padding: 3px 0 5px 5px;
+        line-height: 1.4em;
+        background: #f2f7ff;
+      }
+      .bm .tags button {
+        margin-right: 6px;
+        border: 0;
+        padding: 0;
+        background: none;
+        font: inherit;
+        color: #36c;
+        cursor: pointer;
+      }
+      .bm .tags button:hover {
+        color: #f60;
+      }
+      .bm .tags [aria-pressed='true'] {
+        color: #c00;
+        font-weight: bold;
+      }
+      .bm ul {
+        margin: 3px 0;
+        padding: 0;
+        list-style: none;
+      }
+      .bm li {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 0 1px 12px;
+        background: url(img/bullet.svg) no-repeat 0 6px;
+      }
+      .bm li::before {
+        content: none;
+      }
+      .bm li a {
+        flex: 1;
+        min-width: 0;
+        color: #333;
+        text-decoration: none;
+        border-bottom: 1px solid #ddd;
+        overflow-wrap: anywhere;
+      }
+      .bm li a:hover {
+        color: #f60;
+        border-bottom-color: #f60;
+      }
+      .bm li button {
+        border: 0;
+        padding: 0;
+        background: none;
+        cursor: pointer;
+        line-height: 0;
+      }
+      .bm li:not(:hover, :focus-within) button {
+        visibility: hidden;
+      }
+      .bm form {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 3px 6px;
+        align-items: center;
+        padding: 6px;
+        background: #eff5ff;
+      }
+      .bm form label {
+        font-weight: bold;
+      }
+      .bm form input {
+        font: inherit;
+        min-width: 0;
+      }
+      .bm form button {
+        grid-column: 2;
+        justify-self: start;
+        font: inherit;
+      }
+      .bm .empty {
+        margin: 3px 0;
+        color: #888;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <input type="hidden" name="links" value="[]" />
+      <input type="hidden" name="tag" value="" />
+    </form>
+    <div class="bm">
+      <button type="button" class="bar tags-bar" aria-expanded="false">My tags</button>
+      <div class="tags" hidden></div>
+      <p class="empty">No bookmark yet.</p>
+      <ul></ul>
+      <button type="button" class="bar add-bar" aria-expanded="false">Add a new bookmark</button>
+      <form hidden>
+        <label for="bm-title">Title</label><input id="bm-title" name="title" maxlength="100" />
+        <label for="bm-url">URL</label><input id="bm-url" name="url" type="url" required placeholder="https://" />
+        <label for="bm-tags">Tags</label><input id="bm-tags" name="tags" placeholder="news, friends" />
+        <button>Add</button>
+      </form>
+    </div>
+    <script>
+      const Bookmarks = {
+        /** The links, `{ title, url, tags }`. */
+        links() {
+          let links;
+          try {
+            links = JSON.parse(String(widget.settings.get('links')));
+          } catch {
+            links = [];
+          }
+          return (Array.isArray(links) ? links : []).filter((link) => typeof link?.url === 'string');
+        },
+        save(links) {
+          widget.settings.set('links', JSON.stringify(links));
+          Bookmarks.draw();
+        },
+        button(text, onclick) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = text;
+          button.addEventListener('click', onclick);
+          return button;
+        },
+        draw() {
+          const all = Bookmarks.links();
+          const tags = [...new Set(all.flatMap((link) => link.tags ?? []))].sort((a, b) => a.localeCompare(b));
+          let tag = String(widget.settings.get('tag') ?? '');
+          if (tag && !tags.includes(tag)) tag = '';
+          widget.setTitle(tag ? `Bookmarks : ${tag}` : 'Bookmarks');
+          const box = widget.body.querySelector('.tags');
+          box.replaceChildren(
+            ...['', ...tags].map((name) => {
+              const choose = Bookmarks.button(name || 'all', () => {
+                widget.settings.set('tag', name);
+                Bookmarks.draw();
+              });
+              choose.setAttribute('aria-pressed', String(name === tag));
+              return choose;
+            }),
+          );
+          const shown = all.filter((link) => !tag || link.tags?.includes(tag));
+          widget.body.querySelector('.empty').hidden = shown.length > 0;
+          widget.body.querySelector('ul').replaceChildren(
+            ...shown.map((link) => {
+              const a = document.createElement('a');
+              a.href = link.url;
+              a.textContent = link.title || link.url;
+              a.addEventListener('click', (event) => (event.preventDefault(), widget.openURL(link.url)));
+              const remove = Bookmarks.button('', () => Bookmarks.save(Bookmarks.links().filter((l) => l.url !== link.url)));
+              remove.title = 'Delete';
+              remove.setAttribute('aria-label', `Delete ${a.textContent}`);
+              remove.innerHTML = '<img src="img/delete.svg" alt="">';
+              const li = document.createElement('li');
+              li.append(a, remove);
+              return li;
+            }),
+          );
+        },
+        /** A bar folding what follows it. */
+        fold(bar, box) {
+          bar.addEventListener('click', () => {
+            box.hidden = !box.hidden;
+            bar.setAttribute('aria-expanded', String(!box.hidden));
+          });
+        },
+      };
+      widget.addEventListener('load', () => {
+        const form = widget.body.querySelector('form');
+        Bookmarks.fold(widget.body.querySelector('.tags-bar'), widget.body.querySelector('.tags'));
+        Bookmarks.fold(widget.body.querySelector('.add-bar'), form);
+        form.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const url = URL.parse(form.elements.url.value.trim());
+          if (!url || !/^https?:$/.test(url.protocol)) return;
+          const tags = form.elements.tags.value
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean);
+          const title = form.elements.title.value.trim();
+          Bookmarks.save([...Bookmarks.links().filter((l) => l.url !== url.href), { title, url: url.href, tags }]);
+          form.reset();
+        });
+        Bookmarks.draw();
+      });
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        Bookmarks.draw();
+      });
+      widget.addEventListener('refresh', Bookmarks.draw);
+    </script>
+  </body>
+</html>

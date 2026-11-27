@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Web Search</title>
+    <meta name="author" content="tinyvibes" />
+    <meta name="description" content="Google, Bing, DuckDuckGo or Ecosia, one tab each." />
+    <meta name="keywords" content="search engine google bing duckduckgo ecosia web" />
+    <meta name="maximizeWidth" content="480" />
+    <meta name="version" content="1.0" />
+    <meta name="apiVersion" content="1.0" />
+    <link rel="icon" href="img/search.svg" />
+
+    <!--
+      Web Search: the engines as tabs across the top of the widget (Google, Bing, DuckDuckGo and Ecosia), one search
+      box, and "Go". The query stays when switching tabs, to try it on another engine. Left of the box, the engine's
+      mark: each engine's site icon, loaded from its site (their marks are theirs: not shipped here). Results open in a
+      new tab of the browser, as the engines' own pages, not in the reader.
+    -->
+
+    <style>
+      .ws {
+        padding: 6px 8px 8px;
+        font: 11px/1.4 var(--font-body, Tahoma, Verdana, Geneva, sans-serif);
+        color: var(--text, light-dark(#222, #eee));
+      }
+      .ws .ws-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px;
+        padding-left: 2px;
+        border-bottom: 1px solid var(--border, light-dark(#c9d1db, #3a434d));
+      }
+      .ws .ws-tab {
+        margin-bottom: -1px;
+        padding: 3px 8px;
+        font: inherit;
+        cursor: pointer;
+        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+        background: none;
+        border: 1px solid transparent;
+        border-bottom: none;
+        border-radius: 4px 4px 0 0;
+      }
+      .ws .ws-tab:hover {
+        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+      }
+      .ws .ws-tab[aria-selected='true'] {
+        color: var(--text, light-dark(#222, #eee));
+        font-weight: bold;
+        background: var(--widget-bg, light-dark(#fff, #1f2329));
+        border-color: var(--border, light-dark(#c9d1db, #3a434d));
+      }
+      .ws .ws-tab:focus-visible,
+      .ws .ws-go:focus-visible {
+        outline: 2px solid var(--link, light-dark(#1e5bb8, #8ab4f8));
+        outline-offset: -2px;
+      }
+      .ws .ws-form {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding-top: 8px;
+      }
+      /* The engine's mark, left of the box. */
+      .ws .ws-logo {
+        flex: none;
+        width: 16px;
+        height: 16px;
+        margin: 0 2px;
+      }
+      /* In the dark, every mark on the same small white disc: some icons bring a white ground of their own, others
+         none; alike, they read as a set. */
+      :root[data-color-scheme='dark'] .ws .ws-logo {
+        box-sizing: content-box;
+        padding: 2px;
+        margin: 0;
+        background: #fff;
+        border-radius: 50%;
+      }
+      .ws .ws-input {
+        flex: 1;
+        min-width: 0;
+        padding: 3px 4px;
+        font: 12px var(--font-body, Tahoma, Verdana, Geneva, sans-serif);
+        /* In the dark, a dark field, as Google's own dark search box: #303134, its grey line, light text. */
+        color: light-dark(#222, #e8eaed);
+        background: light-dark(#fff, #303134);
+        border: 1px solid light-dark(#a5acb5, #5f6368);
+        border-top-color: light-dark(#7c8590, #5f6368);
+      }
+      .ws .ws-input::placeholder {
+        color: light-dark(#757575, #9aa0a6);
+      }
+      .ws .ws-input:focus {
+        outline: none;
+        border-color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+        box-shadow: 0 0 0 2px rgba(30, 91, 184, 0.15);
+      }
+      /* The dashboard's own button (its .btn); in the dark, the same glossy button in dark
+         greys, matching the dark field beside it. */
+      .ws .ws-go {
+        padding: 2px 10px;
+        font: 11px var(--font-body, Tahoma, Verdana, sans-serif);
+        cursor: pointer;
+        color: light-dark(#222, #e8eaed);
+        border: 1px solid light-dark(#8e99a6, #5f6368);
+        border-radius: 3px;
+        background: linear-gradient(#ffffff, #e8ecf1 50%, #d6dde5 51%, #e9edf2);
+      }
+      .ws .ws-go:hover {
+        border-color: light-dark(#6b7888, #9aa0a6);
+      }
+      .ws .ws-go:active {
+        background: linear-gradient(#d6dde5, #eef1f5);
+      }
+      :root[data-color-scheme='dark'] .ws .ws-go {
+        background: linear-gradient(#45474b, #3a3c40 50%, #303134 51%, #36373b);
+      }
+      :root[data-color-scheme='dark'] .ws .ws-go:active {
+        background: linear-gradient(#303134, #3a3c40);
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <input type="hidden" name="engine" value="google" />
+    </form>
+    <div class="ws">
+      <div class="ws-tabs" role="tablist" aria-label="Search engine"></div>
+      <form class="ws-form" id="ws-panel" role="tabpanel">
+        <img class="ws-logo" alt="" width="16" height="16" />
+        <input class="ws-input" type="search" name="q" autocomplete="off" />
+        <button class="ws-go" type="submit">Go</button>
+      </form>
+    </div>
+    <script>
+      const Search = {
+        ENGINES: {
+          // udm=14: Google's "Web" results, just the links, without AI Overviews and the rest. hl=en&gl=us: English and
+          // the US, whatever Google guesses from the address.
+          google: { name: 'Google', url: 'https://www.google.com/search?udm=14&hl=en&gl=us&q=', icon: 'https://www.google.com/favicon.ico' },
+          // Bing and Ecosia (Ecosia's ads' profits plant trees). Neither has an address that turns
+          // its AI answers off, so they open as they are.
+          bing: { name: 'Bing', url: 'https://www.bing.com/search?q=', icon: 'https://www.bing.com/favicon.ico' },
+          // DuckDuckGo's own no-AI version (no Search Assist, no AI images), on its web results.
+          duckduckgo: { name: 'DuckDuckGo', url: 'https://noai.duckduckgo.com/?ia=web&q=', icon: 'https://duckduckgo.com/favicon.ico' },
+          ecosia: { name: 'Ecosia', url: 'https://www.ecosia.org/search?q=', icon: 'https://www.ecosia.org/favicon.ico' },
+        },
+
+        /** The engine kept; an engine gone since (Wikipedia, YouTube) or anything unreadable is Google. */
+        current() {
+          const key = String(widget.settings.get('engine') ?? '');
+          return Object.hasOwn(Search.ENGINES, key) ? key : 'google';
+        },
+
+        draw() {
+          const key = Search.current();
+          const engine = Search.ENGINES[key];
+          for (const tab of widget.body.querySelectorAll('.ws-tab')) {
+            const on = tab.dataset.engine === key;
+            tab.setAttribute('aria-selected', String(on));
+            tab.tabIndex = on ? 0 : -1;
+          }
+          const panel = widget.body.querySelector('.ws-form');
+          panel.setAttribute('aria-labelledby', `ws-tab-${key}`);
+          const logo = panel.querySelector('.ws-logo');
+          logo.style.visibility = '';
+          logo.src = engine.icon;
+          logo.title = engine.name;
+          const input = panel.querySelector('.ws-input');
+          input.placeholder = `Search ${engine.name}…`;
+          input.setAttribute('aria-label', `Search ${engine.name}`);
+        },
+
+        pick(key, focus) {
+          widget.settings.set('engine', key);
+          Search.draw();
+          widget.body.querySelector(`#ws-tab-${key}`).focus({ preventScroll: true });
+          if (focus === 'input') {
+            widget.body.querySelector('.ws-input').focus();
+          }
+        },
+      };
+
+      widget.addEventListener('load', () => {
+        const tabs = widget.body.querySelector('.ws-tabs');
+        tabs.replaceChildren(
+          ...Object.entries(Search.ENGINES).map(([key, engine]) => {
+            const tab = document.createElement('button');
+            tab.type = 'button';
+            tab.className = 'ws-tab';
+            tab.id = `ws-tab-${key}`;
+            tab.dataset.engine = key;
+            tab.setAttribute('role', 'tab');
+            tab.setAttribute('aria-controls', 'ws-panel');
+            tab.textContent = engine.name;
+            return tab;
+          }),
+        );
+        // A click picks the engine and goes on to the box, as the native widget did; the arrows move between the tabs
+        // (WAI-ARIA's tabs, selection following the focus), Home and End to the first and the last.
+        tabs.addEventListener('click', (e) => {
+          const tab = e.target.closest('.ws-tab');
+          if (tab) {
+            Search.pick(tab.dataset.engine, 'input');
+          }
+        });
+        tabs.addEventListener('keydown', (e) => {
+          const keys = Object.keys(Search.ENGINES);
+          const at = keys.indexOf(Search.current());
+          const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: keys.length - 1 }[e.key];
+          if (to === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
+            return;
+          }
+          e.preventDefault();
+          Search.pick(keys[(to + keys.length) % keys.length]);
+        });
+        const logo = widget.body.querySelector('.ws-logo');
+        logo.addEventListener('error', () => (logo.style.visibility = 'hidden'));
+        widget.body.querySelector('.ws-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const query = widget.body.querySelector('.ws-input').value.trim();
+          if (query) {
+            window.open(Search.ENGINES[Search.current()].url + encodeURIComponent(query), '_blank', 'noopener');
+          }
+        });
+        Search.draw();
+      });
+
+      // Wired once, in load; a refresh (the menu's) redraws.
+      widget.addEventListener('refresh', () => Search.draw());
+
+      // Its one setting, kept by the tabs: another copy of the page choosing another engine redraws it in place.
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        Search.draw();
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>RSS Reader</title>
+    <meta name="description" content="The headlines of an RSS or Atom feed, unread ones in black, read ones in grey." />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="autoRefresh" content="20" />
+    <link rel="icon" href="img/feed.svg" />
+
+    <!--
+      A feed: the feed's name as the title, its headlines as
+      links with a small blue arrow, long ones wrapping, unread ones black and read ones grey, a refresh every 20 minutes. Added from
+      "Add my feed", which gives its `feed`.
+    -->
+    <style>
+      .rss ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .rss li {
+        padding: 1px 0 1px 10px;
+        line-height: 1.2em;
+        background: url(img/arrow.svg) no-repeat 1px 4px;
+      }
+      .rss li::before {
+        content: none;
+      }
+      .rss a {
+        color: #000;
+        text-decoration: none;
+      }
+      .rss .uwa-read a {
+        color: #888;
+      }
+      .rss a:hover {
+        color: #f60;
+      }
+      .rss .ext-link::after {
+        content: none;
+      }
+      .rss .state {
+        margin: 0;
+      }
+      .rss .failed {
+        color: #900;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label>Feed <input type="url" name="feed" value="https://boingboing.net/feed" /></label>
+      <label>Nb Items <input type="number" name="count" min="1" max="30" value="8" /></label>
+      <label>Title <input type="text" name="title" value="" data-hint="Empty: the feed's own" /></label>
+    </form>
+    <div class="rss">
+      <p class="state">Loading ...</p>
+      <ul></ul>
+    </div>
+    <script>
+      const Rss = {
+        say(text) {
+          const state = widget.body.querySelector('.state');
+          state.textContent = text;
+          state.className = text.startsWith('looks') ? 'state failed' : 'state';
+          state.hidden = !text;
+        },
+        draw(feed) {
+          widget.setTitle(String(widget.settings.get('title') || feed.title || 'RSS Reader'));
+          const items = feed.items.slice(0, Number(widget.settings.get('count')) || 8);
+          widget.body.querySelector('ul').replaceChildren(
+            ...items.map((item) => {
+              const a = document.createElement('a');
+              a.className = 'ext-link';
+              a.href = item.url;
+              a.textContent = item.title || item.url; // text, never markup
+              if (item.summary) a.title = item.summary.slice(0, 300);
+              const li = document.createElement('li');
+              li.append(a);
+              return li;
+            }),
+          );
+          Rss.say(items.length ? '' : 'No headlines in this feed.');
+        },
+        load(event, fresh) {
+          return widget.fetchFeed(String(widget.settings.get('feed')), { signal: event.signal, fresh }).then(Rss.draw, (error) => {
+            if (error.name !== 'AbortError' && !widget.body.querySelector('li')) {
+              Rss.say('looks like this feed is not valid or currently not responding');
+            }
+          });
+        },
+      };
+      widget.addEventListener('load', (event) => {
+        const list = widget.body.querySelector('ul');
+        list.addEventListener('click', (e) => {
+          const a = e.target.closest('a');
+          if (a) (e.preventDefault(), widget.openURL(a.href));
+        });
+        widget.readItems(list, 'li');
+        event.waitUntil(Rss.load(event, false));
+      });
+      widget.addEventListener('refresh', (event) => event.waitUntil(Rss.load(event, true)));
+    </script>
+  </body>
+</html>

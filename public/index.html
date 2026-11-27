@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>tinyvibes</title>
+    <link rel="icon" href="/img/add.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header class="toolbar">
+      <button type="button" id="add" aria-expanded="false" aria-controls="panel">
+        <img src="/img/add.svg" alt="" width="14" height="14" /><span><b>Add</b> content</span>
+      </button>
+      <span>
+        <button type="button" id="collapse-all" class="link">Collapse all</button> |
+        <button type="button" id="expand-all" class="link">Expand all</button>
+      </span>
+    </header>
+    <h1 class="page-heading">
+      <span id="page-title" tabindex="0" role="button" title="Click to edit the page title"></span>
+      <input id="page-title-input" aria-label="Page title" maxlength="200" hidden />
+    </h1>
+    <div class="layout">
+      <aside id="panel" aria-label="Add content" hidden>
+        <div class="panel-body">
+          <button type="button" class="close" aria-label="Close" title="Close">
+            <img src="/img/close.svg" alt="" />
+          </button>
+          <section class="add-feed">
+            <h2><img src="/img/feed-add.svg" alt="" /> Add my feed</h2>
+            <form>
+              <label class="field-label" for="feed-url">Enter an RSS/ATOM feed link :</label>
+              <div class="field-row">
+                <input id="feed-url" name="url" type="text" />
+                <button>Add</button>
+              </div>
+            </form>
+            <label class="field-label">
+              Or import an OPML file :
+              <input type="file" accept=".opml,.xml,text/xml,text/x-opml" />
+            </label>
+          </section>
+          <hr />
+          <ul class="widget-list"></ul>
+          <hr />
+          <div class="open">
+            <button type="button" class="open-file">Open a widget file…</button>
+            <input type="file" accept=".html,text/html" multiple hidden />
+          </div>
+        </div>
+      </aside>
+      <main>
+        <p id="empty" hidden>Your page is empty: click on <b>Add</b> content, top left.</p>
+        <div id="columns"></div>
+      </main>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-name">tinyvibes <span class="badge">beta</span> version</span
+      ><span class="footer-tagline"
+        >a Netvibes tribute using <a href="https://startside.app/">Startside</a> preview technologies</span
+      >
+      <p class="footer-tools">
+        <button
+          type="button"
+          id="export"
+          class="link"
+          title="Save this page, its modules and their settings, in a file"
+        >
+          Export
+        </button>
+        ·
+        <button type="button" id="import" class="link" title="Replace this page with one saved by Export">
+          Import…
+        </button>
+        <input type="file" id="import-file" accept=".json,application/json" hidden />
+      </p>
+    </footer>
+    <dialog id="replace" aria-labelledby="replace-title">
+      <form method="dialog">
+        <h2 id="replace-title">Replace this page?</h2>
+        <p class="what"></p>
+        <p>Its modules, their settings and the widget files you opened take the place of this page's.</p>
+        <div class="actions">
+          <button type="button" class="save-first">Export this page first</button>
+          <button value="cancel">Cancel</button>
+          <button value="replace">Replace</button>
+        </div>
+      </form>
+    </dialog>
+    <p id="move-help" hidden>Move the module with the arrow keys.</p>
+    <p id="status" role="status"></p>
+  </body>
+</html>
