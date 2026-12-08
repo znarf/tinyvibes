@@ -17,6 +17,15 @@
 
     <link rel="icon" href="img/digg.svg" />
 
+    <!--
+      Digg: the stories of digg.com's home page or of a topic page, each with its yellow count of diggs, its title and
+      its description. digg.com has no feed: its page is read through the host (widget.fetch) and its own list
+      ("Trending") taken from the data the page is rendered from. A category's stories are kept as a JSON Feed, so
+      they are drawn at once and asked again only once 5 minutes old; a refresh always asks. The corner grip sets how
+      many stories show, up to the page's 20; "previous" and "next" are an option, buttons drawn as links. Unread
+      titles are bold, read ones grey and of normal weight. Links open in a new tab.
+    -->
+
     <style>
       /* The stories, in black on white. */
       .dg {
@@ -90,9 +99,10 @@
         outline: 2px solid #356aa0;
         outline-offset: 1px;
       }
-      /* A story already opened (widget.readItems): the visited grey. */
+      /* A story already opened (widget.readItems): the visited grey, and no longer bold. */
       .dg .uwa-read a.dg-title {
         color: #6e6e6e;
+        font-weight: normal;
       }
       .dg .dg-desc {
         margin: 0;
@@ -234,11 +244,6 @@
         clip-path: inset(50%);
         white-space: nowrap;
       }
-      /* Read and unread at a glance: unread titles in bold,
-         read ones in normal weight as well as grey. `html` outweighs the title's own rules. */
-      html .dg .uwa-read a.dg-title {
-        font-weight: normal;
-      }
     </style>
   </head>
   <body>
@@ -293,42 +298,9 @@
     </div>
     <p class="dg-vh" role="status"></p>
     <script>
-      /*
-        Digg: the stories of digg.com's home page or of a topic page, each with its yellow count of diggs, its title
-        and its description. digg.com has no feed: its page is read through the host (widget.fetch) and its own list
-        ("Trending") taken from the data the page is rendered from. A category's stories are kept as a JSON Feed
-        ("digg:<category>": url the story's page on digg.com, summary its description), so they are drawn at once
-        and asked again only once 5 minutes old; a refresh always asks. The corner grip sets how many stories show,
-        up to the page's 20; "previous" and "next" are an option, buttons drawn as links. Unread titles are bold,
-        read ones grey. Links open in a new tab.
-      */
       const Digg = {
-        site: 'https://digg.com/',
-        FRESH: 5 * 60 * 1000, // a kept feed under 5 minutes old is drawn with no request, as kept content was
-        // The feed drawn (a JSON Feed).
-        feed: null,
-        page: 0,
-        loaded: null,
-        drawn: null, // the category whose stories are drawn
-        stories: [], // the stories that pass the minimum, for the grip
-        start: 0, // the first one drawn
-        shown: new Set(), // the feed's stories last drawn (all of them, not only those shown): a refresh announces only what's new to it, not
-        // what a larger count, a lower minimum or the grip reveals
-
-        // Saved values outlive the code: read defensively (SWA 7.8).
-        category() {
-          const c = String(widget.settings.get('category'));
-          return /^(tech|gaming|entertainment|world-business|science|sports|ai)$/.test(c) ? c : 'all';
-        },
-        min() {
-          const n = parseInt(String(widget.settings.get('minDiggs')), 10);
-          return n > 0 ? n : 0;
-        },
-        limit() {
-          const n = Math.round(Number(widget.settings.get('limit')));
-          return n >= 1 ? Math.min(n, 20) : 5;
-        },
-
+        SITE: 'https://digg.com/',
+        FRESH: 5 * 60 * 1000, // kept stories under 5 minutes old are drawn with no request
         LABELS: {
           tech: 'Technology',
           gaming: 'Gaming',
@@ -338,27 +310,47 @@
           sports: 'Sports',
           ai: 'AI',
         },
+        feed: null, // the stories drawn, a JSON Feed
+        loaded: null, // the category last asked for
+        drawn: null, // the category whose stories are drawn
+        page: 0,
+        stories: [], // the stories that pass the minimum, for the grip
+        start: 0, // the first one drawn
+        // The feed's stories at the last draw (all of them, not only those shown): a refresh announces only what's
+        // new to it, not what a larger count, a lower minimum or the grip reveals.
+        shown: new Set(),
 
-        pageUrl() {
-          return Digg.site + (Digg.category() === 'all' ? '' : Digg.category());
+        el: (selector) => widget.body.querySelector(selector),
+
+        // Saved values outlive the code: read defensively (SWA 7.8).
+        category() {
+          const category = String(widget.settings.get('category'));
+          return Object.hasOwn(Digg.LABELS, category) ? category : 'all';
         },
+        min() {
+          const n = parseInt(String(widget.settings.get('minDiggs')), 10);
+          return n > 0 ? n : 0;
+        },
+        limit() {
+          const n = Math.round(Number(widget.settings.get('limit')));
+          return n >= 1 ? Math.min(n, 20) : 5;
+        },
+        /** The page read: the home page, or a category's. */
+        pageUrl: (category = Digg.category()) => Digg.SITE + (category === 'all' ? '' : category),
 
-        // The page's React Server Components payload: strings pushed to self.__next_f.
+        /** The page's React Server Components payload: strings pushed to self.__next_f. */
         payload(html) {
           let out = '';
-          const re = /self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g;
-          let m;
-          while ((m = re.exec(html))) {
+          for (const [, piece] of html.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)) {
             try {
-              out += JSON.parse('"' + m[1] + '"');
+              out += JSON.parse(`"${piece}"`);
             } catch {
               // a piece that isn't a JSON string: skipped
             }
           }
           return out;
         },
-
-        // The JSON object starting at `start`, found by matching braces outside strings.
+        /** The JSON object starting at `start`, found by matching braces outside strings. */
         objectAt(s, start) {
           let depth = 0;
           let inString = false;
@@ -373,25 +365,23 @@
           }
           return null;
         },
-
-        // Each story ("cluster") is an object starting with its authors and holding its diggScore:
-        // a JSON Feed item, its page on digg.com as url. The page's list is `initialPage.posts`, the
-        // "Trending" column; before it, since late September 2026, `feedGroups` hold stories grouped
-        // by theme (an event's, a company's), which the widget showed as its first twenty: all about
-        // OpenAI and Codex on DevDay's week. Read from the list on, or all of it when there's none.
+        /**
+         * The page's stories, as JSON Feed items. Each story ("cluster") is an object starting with its authors and
+         * holding its diggScore; its page on digg.com is its url. The page's list is `initialPage.posts`, the
+         * "Trending" column; before it, `feedGroups` hold stories grouped by theme (an event's, a company's): read
+         * from the list on, or all of it when there's none.
+         */
         parse(html) {
-          const text = Digg.payload(html || '');
+          const text = Digg.payload(html);
           const seen = new Set();
           const stories = [];
-          const re = /\{"authors":\[/g;
           // "initialPage":{"posts":[ on the home page, {"nextCursor":…,"posts":[ on a topic's.
           const list = text.indexOf('"initialPage":{');
-          if (list >= 0) re.lastIndex = list;
-          let m;
-          while ((m = re.exec(text))) {
+          for (const { index } of text.matchAll(/\{"authors":\[/g)) {
+            if (index < list) continue;
             let story;
             try {
-              story = JSON.parse(Digg.objectAt(text, m.index));
+              story = JSON.parse(Digg.objectAt(text, index));
             } catch {
               continue;
             }
@@ -399,171 +389,135 @@
             seen.add(story.clusterUrlId);
             stories.push({
               id: String(story.clusterUrlId),
-              url: Digg.site + encodeURIComponent(story.topicSlug || 'story') + '/' + encodeURIComponent(story.clusterUrlId),
+              url: `${Digg.SITE}${encodeURIComponent(story.topicSlug || 'story')}/${encodeURIComponent(story.clusterUrlId)}`,
               title: String(story.summary.title || ''),
               summary: String(story.summary.description || '') || undefined,
-              _myvibes: { score: Number(story.diggScore) || 0 },
-              _digg: { topic: story.topicSlug || null },
+              _digg: { score: Number(story.diggScore) || 0 },
             });
           }
           return stories;
         },
-
-        diggs(item) {
-          return Number(item && item._myvibes && item._myvibes.score) || 0;
-        },
+        diggs: (item) => Number(item?._digg?.score) || 0,
+        valid: (item) => typeof item?.url === 'string' && /^https:\/\//.test(item.url),
 
         story(item) {
           const diggs = Digg.diggs(item);
-          const li = widget.body.querySelector('.dg template').content.firstElementChild.cloneNode(true);
+          const li = Digg.el('.dg template').content.firstElementChild.cloneNode(true);
           li.querySelector('.dg-count').textContent = String(diggs);
           li.querySelector('.dg-diggs').textContent = diggs === 1 ? 'digg' : 'diggs';
-          const a = li.querySelector('.dg-title');
-          a.href = item.external_url || item.url;
-          a.textContent = item.title || '';
-          const desc = li.querySelector('.dg-desc');
-          if (item.summary) desc.textContent = item.summary;
-          else desc.remove();
+          Object.assign(li.querySelector('.dg-title'), { href: item.url, textContent: item.title || '' });
+          if (item.summary) li.querySelector('.dg-desc').textContent = item.summary;
+          else li.querySelector('.dg-desc').remove();
           return li;
         },
-
-        valid(item) {
-          return item && typeof item === 'object' && typeof item.url === 'string' && /^https:\/\//.test(item.external_url || item.url);
-        },
-
+        /** Draws the page of stories shown; `announce`, saying what is new to it. */
         display(announce) {
-          const root = widget.body.querySelector('.dg');
-          const list = root.querySelector('.dg-list');
+          const list = Digg.el('.dg-list');
           const min = Digg.min();
           const limit = Digg.limit();
-          const stories = ((Digg.feed && Digg.feed.items) || []).filter((item) => Digg.valid(item) && Digg.diggs(item) >= min);
+          const all = Digg.feed?.items ?? [];
+          const stories = all.filter((item) => Digg.valid(item) && Digg.diggs(item) >= min);
           const pages = Math.max(1, Math.ceil(stories.length / limit));
-          // Previous / next pages are an option, off by default, as in the other news widgets.
+          // Previous and next pages are an option, off by default.
           const paged = widget.settings.get('paged') === true;
           Digg.page = paged ? Math.min(Digg.page, pages - 1) : 0;
-          const start = Digg.page * limit;
           Digg.stories = stories;
-          Digg.start = start;
+          Digg.start = Digg.page * limit;
 
-          const items = stories.slice(start, start + limit);
-          const empty = root.querySelector('.dg-empty');
-          empty.textContent = 'No stories with at least ' + min + ' diggs right now.';
-          empty.hidden = stories.length > 0;
-          root.querySelector('.dg-error').hidden = true;
+          const items = stories.slice(Digg.start, Digg.start + limit);
+          Digg.el('.dg-empty').textContent = `No stories with at least ${min} diggs right now.`;
+          Digg.el('.dg-empty').hidden = stories.length > 0;
+          Digg.el('.dg-error').hidden = true;
           list.replaceChildren(...items.map(Digg.story));
           list.hidden = !stories.length;
 
-          const pager = root.querySelector('.dg-pager');
+          const pager = Digg.el('.dg-pager');
           pager.hidden = !(paged && pages > 1);
-          pager.querySelector('.dg-back').hidden = !(Digg.page > 0);
-          pager.querySelector('.dg-next').hidden = !(Digg.page + 1 < pages);
+          Digg.el('.dg-back').hidden = !(Digg.page > 0);
+          Digg.el('.dg-next').hidden = !(Digg.page + 1 < pages);
           // The button pressed gone (the first page, the last): the focus moves to the other one, never lost.
           const active = document.activeElement;
-          if (active && pager.contains(active) && (active.hidden || pager.hidden)) {
-            const other = pager.querySelector('button:not([hidden])');
-            if (other && !pager.hidden) other.focus();
-          }
+          if (pager.contains(active) && active.hidden && !pager.hidden) pager.querySelector('button:not([hidden])')?.focus();
 
           // The title links to the site, and names the category followed, a link to its page.
-          const c = Digg.category();
-          widget.setTitle(
-            '<a href="' +
-              Digg.site +
-              '">Digg</a>' +
-              (c === 'all' ? '' : ' / <a href="' + Digg.pageUrl() + '">' + Digg.LABELS[c].replace('&', '&amp;') + '</a>'),
-          );
-          widget.body.querySelector('.dg-wait').hidden = true;
-          root.hidden = false;
+          const category = Digg.category();
+          const site = `<a href="${Digg.SITE}">Digg</a>`;
+          const label = Digg.LABELS[category]?.replace('&', '&amp;');
+          widget.setTitle(category === 'all' ? site : `${site} / <a href="${Digg.pageUrl()}">${label}</a>`);
+          Digg.el('.dg-wait').hidden = true;
+          Digg.el('.dg').hidden = false;
 
           const fresh = items.filter((item) => !Digg.shown.has(item.id));
           if (announce && Digg.shown.size && fresh.length) {
-            widget.body.querySelector('.dg-vh').textContent = fresh.length === 1 ? '1 new story: ' + fresh[0].title : fresh.length + ' new stories';
+            Digg.el('.dg-vh').textContent = fresh.length === 1 ? `1 new story: ${fresh[0].title}` : `${fresh.length} new stories`;
           }
-          Digg.shown = new Set(((Digg.feed && Digg.feed.items) || []).map((item) => item.id));
+          Digg.shown = new Set(all.map((item) => item.id));
         },
-
         go(page) {
           Digg.page = page;
           Digg.display(false);
         },
-
-        failed() {
-          // What's drawn stays (a refresh that failed); else the failure.
-          if (Digg.drawn === Digg.category()) return;
-          widget.body.querySelector('.dg-wait').hidden = true;
-          const root = widget.body.querySelector('.dg');
-          root.hidden = false;
-          root.querySelector('.dg-error').hidden = false;
-          root.querySelector('.dg-empty').hidden = true;
-          root.querySelector('.dg-list').replaceChildren();
-          root.querySelector('.dg-pager').hidden = true;
-        },
-
-        // digg.com's page (some 600 KB) read into a JSON Feed.
-        fetch(signal) {
-          const category = Digg.category();
-          return widget
-            .fetch(Digg.pageUrl(), { signal })
-            .then((res) => (res.ok ? res.text() : ''))
-            .then((html) => {
-              const items = Digg.parse(html);
-              return items.length ? { title: 'Digg' + (category === 'all' ? '' : ' / ' + Digg.LABELS[category]), home_page_url: Digg.pageUrl(), items } : null;
-            });
-        },
-
         draw(feed, announce) {
           Digg.feed = feed;
           Digg.drawn = Digg.category();
           Digg.display(announce);
         },
+        /** What's drawn stays (a refresh that failed); else the failure. */
+        failed() {
+          if (Digg.drawn === Digg.category()) return;
+          Digg.el('.dg-wait').hidden = true;
+          Digg.el('.dg').hidden = false;
+          Digg.el('.dg-error').hidden = false;
+          Digg.el('.dg-empty').hidden = true;
+          Digg.el('.dg-list').replaceChildren();
+          Digg.el('.dg-pager').hidden = true;
+        },
 
-        // Kept in the widget's memory as kept content was: back on its tab, drawn at once with no download within 5
-        // minutes, fetched again behind it after; refreshes always fetch.
-        load(event, fresh, announce) {
+        /** digg.com's page (some 600 KB) read into a JSON Feed; null when it holds no story. */
+        async fetch(signal) {
           const category = Digg.category();
-          const source = 'digg:' + category;
+          const response = await widget.fetch(Digg.pageUrl(category), { signal });
+          const items = Digg.parse(response.ok ? await response.text() : '');
+          if (!items.length) return null;
+          return { title: category === 'all' ? 'Digg' : `Digg / ${Digg.LABELS[category]}`, home_page_url: Digg.pageUrl(category), items };
+        },
+        /**
+         * The category's stories: those kept in the widget's memory drawn at once, and asked again only once 5 minutes
+         * old; `fresh` (a refresh) always asks.
+         */
+        async load(signal, fresh, announce) {
+          const category = Digg.category();
+          const source = `digg:${category}`;
           if (Digg.loaded !== category) Digg.page = 0;
           Digg.loaded = category;
-          const kept = fresh ? Promise.resolve(null) : widget.storage.memory.get('digg-kept').catch(() => null);
-          return kept
-            .then((k) => {
-              if (
-                k &&
-                typeof k === 'object' &&
-                k.source === source &&
-                typeof k.at === 'number' &&
-                k.feed &&
-                Array.isArray(k.feed.items) &&
-                k.feed.items.length
-              ) {
-                Digg.draw(k.feed, false);
-                if (Date.now() - k.at < Digg.FRESH) return;
-              }
-              return Digg.fetch(event.signal).then((feed) => {
-                if (event.signal && event.signal.aborted) return;
-                if (!feed) return Digg.failed();
-                widget.storage.memory.set('digg-kept', { source, at: Date.now(), feed }).catch(() => {});
-                Digg.draw(feed, announce);
-              });
-            })
-            .catch((error) => {
-              if (error && error.name === 'AbortError') return;
-              widget.log('digg: load failed', error);
-              Digg.failed();
-            });
+          try {
+            const kept = fresh ? null : await widget.storage.memory.get('stories').catch(() => null);
+            if (kept?.source === source && typeof kept.at === 'number' && Array.isArray(kept.feed?.items) && kept.feed.items.length) {
+              Digg.draw(kept.feed, false);
+              if (Date.now() - kept.at < Digg.FRESH) return;
+            }
+            const feed = await Digg.fetch(signal);
+            if (signal?.aborted) return;
+            if (!feed) return Digg.failed();
+            widget.storage.memory.set('stories', { source, at: Date.now(), feed }).catch(() => {});
+            Digg.draw(feed, announce);
+          } catch (error) {
+            if (error?.name === 'AbortError') return;
+            widget.log('digg: load failed', error);
+            Digg.failed();
+          }
         },
       };
 
       // Placed, back on its tab, or after a reload: what it kept first.
       widget.addEventListener('load', (event) => {
-        const root = widget.body.querySelector('.dg');
-        const list = root.querySelector('.dg-list');
-        root.querySelector('.dg-back').addEventListener('click', () => Digg.go(Digg.page - 1));
-        root.querySelector('.dg-next').addEventListener('click', () => Digg.go(Digg.page + 1));
-        // Read and unread, as the other content widgets (keyed by each story's link).
+        const list = Digg.el('.dg-list');
+        Digg.el('.dg-back').addEventListener('click', () => Digg.go(Digg.page - 1));
+        Digg.el('.dg-next').addEventListener('click', () => Digg.go(Digg.page + 1));
+        // Read and unread, keyed by each story's link.
         widget.readItems(list, '.dg-story');
         // The corner grip: drag for more stories or fewer, up to the page's 20.
-        widget.countGrip(root, '.dg-story', {
+        widget.countGrip(Digg.el('.dg'), '.dg-story', {
           setting: 'limit',
           onStart: () => list.append(...Digg.stories.slice(Digg.start + list.children.length).map(Digg.story)),
           onDone: (n) => {
@@ -572,15 +526,14 @@
           },
         });
         // Nothing announced as it first draws (SWA 14).
-        event.waitUntil(Digg.load(event, false, false));
+        event.waitUntil(Digg.load(event.signal, false, false));
       });
-
-      // Auto refresh, the refresh button and saved preferences all come here: keep the page
-      // you're on, unless it's now another category.
-      widget.addEventListener('refresh', (event) => event.waitUntil(Digg.load(event, true, true)));
+      // Auto refresh, the refresh button and saved settings all come here: the page shown is kept, unless it's now
+      // another category.
+      widget.addEventListener('refresh', (event) => event.waitUntil(Digg.load(event.signal, true, true)));
       // Another category is another list: what it brings isn't new.
-      widget.addEventListener('settingschange', (e) => {
-        if (((e.detail && e.detail.names) || []).includes('category')) Digg.shown = new Set();
+      widget.addEventListener('settingschange', (event) => {
+        if (event.detail.names.includes('category')) Digg.shown = new Set();
       });
     </script>
   </body>

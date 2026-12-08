@@ -20,10 +20,15 @@
     -->
 
     <style>
+      /* The host's colors, with what stands in for them on a host that gives none. */
       .wc {
+        --wc-text: var(--text, light-dark(#222, #eee));
+        --wc-muted: var(--muted, light-dark(#6b7280, #9aa3ad));
+        --wc-link: var(--link, light-dark(#1e5bb8, #8ab4f8));
+        --wc-bg: var(--widget-bg, light-dark(#fff, #1f2329));
         position: relative;
         font: 11px/15px var(--font-body, Tahoma, Verdana, Geneva, sans-serif);
-        color: var(--text, light-dark(#222, #eee));
+        color: var(--wc-text);
       }
       .wc [hidden] {
         display: none !important;
@@ -39,19 +44,19 @@
       .wc button:focus-visible,
       .wc a:focus-visible,
       .wc [tabindex='0']:focus-visible {
-        outline: 2px solid var(--link, light-dark(#1e5bb8, #8ab4f8));
+        outline: 2px solid var(--wc-link);
         outline-offset: 1px;
       }
       .wc .wc-note {
         margin: 0;
         padding: 6px 10px;
-        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+        color: var(--wc-muted);
       }
       .wc .wc-note.wc-error {
-        color: var(--text, light-dark(#222, #eee));
+        color: var(--wc-text);
       }
       .wc .wc-note a {
-        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+        color: var(--wc-link);
       }
       /* The views, then the period and its arrows, on one row; they wrap in a narrow column. */
       .wc .wc-toolbar {
@@ -101,7 +106,7 @@
         grid-template-columns: subgrid;
         column-gap: 7px;
         padding: 2px 4px;
-        border-bottom: 1px solid color-mix(in srgb, var(--text, light-dark(#222, #eee)) 14%, transparent);
+        border-bottom: 1px solid color-mix(in srgb, var(--wc-text) 14%, transparent);
         white-space: nowrap;
       }
       .wc .wc-list li:last-child {
@@ -113,7 +118,7 @@
         background: var(--row-hover, light-dark(#eef3fa, #2a3038));
       }
       .wc .wc-when {
-        color: color-mix(in srgb, var(--text, light-dark(#222, #eee)) 75%, transparent);
+        color: color-mix(in srgb, var(--wc-text) 75%, transparent);
         font-variant-numeric: tabular-nums;
       }
       .wc .wc-time {
@@ -139,29 +144,29 @@
         padding: 3px 4px;
         text-align: left;
         font-weight: bold;
-        background: color-mix(in srgb, var(--link, light-dark(#1e5bb8, #8ab4f8)) 10%, var(--widget-bg, light-dark(#fff, #1f2329)));
-        border: 1px solid color-mix(in srgb, var(--link, light-dark(#1e5bb8, #8ab4f8)) 20%, var(--widget-bg, light-dark(#fff, #1f2329)));
+        background: color-mix(in srgb, var(--wc-link) 10%, var(--wc-bg));
+        border: 1px solid color-mix(in srgb, var(--wc-link) 20%, var(--wc-bg));
       }
       .wc .wc-grid th.wc-weekend {
-        color: color-mix(in srgb, var(--text, light-dark(#222, #eee)) 75%, transparent);
-        background: color-mix(in srgb, var(--text, light-dark(#222, #eee)) 8%, var(--widget-bg, light-dark(#fff, #1f2329)));
-        border-color: color-mix(in srgb, var(--text, light-dark(#222, #eee)) 14%, var(--widget-bg, light-dark(#fff, #1f2329)));
+        color: color-mix(in srgb, var(--wc-text) 75%, transparent);
+        background: color-mix(in srgb, var(--wc-text) 8%, var(--wc-bg));
+        border-color: color-mix(in srgb, var(--wc-text) 14%, var(--wc-bg));
       }
       .wc .wc-grid td {
         position: relative;
         vertical-align: top;
         padding: 2px 3px;
-        border: 1px solid color-mix(in srgb, var(--text, light-dark(#222, #eee)) 14%, transparent);
+        border: 1px solid color-mix(in srgb, var(--wc-text) 14%, transparent);
       }
       .wc .wc-grid td.wc-weekend {
-        background: color-mix(in srgb, var(--text, light-dark(#222, #eee)) 5%, var(--widget-bg, light-dark(#fff, #1f2329)));
+        background: color-mix(in srgb, var(--wc-text) 5%, var(--wc-bg));
       }
       .wc .wc-grid td.wc-other .wc-daynum {
-        color: color-mix(in srgb, var(--text, light-dark(#222, #eee)) 75%, transparent);
+        color: color-mix(in srgb, var(--wc-text) 75%, transparent);
       }
       .wc .wc-grid td.wc-today,
       .wc .wc-grid th.wc-today {
-        border-color: var(--muted, light-dark(#6b7280, #9aa3ad));
+        border-color: var(--wc-muted);
       }
       .wc .wc-grid td.wc-today .wc-daynum {
         font-weight: bold;
@@ -172,14 +177,14 @@
       }
       /* Month: the days with events stand out, not just their small squares. */
       .wc .wc-grid td.wc-has-events {
-        background: color-mix(in srgb, var(--link, light-dark(#1e5bb8, #8ab4f8)) 9%, var(--widget-bg, light-dark(#fff, #1f2329)));
+        background: color-mix(in srgb, var(--wc-link) 9%, var(--wc-bg));
       }
       .wc .wc-empty {
         margin: -4px 10px 8px;
-        color: var(--muted, light-dark(#6b7280, #9aa3ad));
+        color: var(--wc-muted);
       }
       .wc .wc-empty button {
-        color: var(--link, light-dark(#1e5bb8, #8ab4f8));
+        color: var(--wc-link);
         text-decoration: underline;
       }
       /* An event: a small blue box with the start of its title, cut to the cell's width as on the original… */
@@ -191,9 +196,12 @@
         white-space: nowrap;
         text-overflow: ellipsis;
         cursor: default;
-        color: color-mix(in srgb, #00368f 28%, var(--text, light-dark(#222, #eee)));
-        background: color-mix(in srgb, #3366cc 22%, var(--widget-bg, light-dark(#fff, #1f2329)));
-        border: 1px solid color-mix(in srgb, #3366cc 75%, var(--text, light-dark(#222, #eee)));
+        color: color-mix(in srgb, #00368f 28%, var(--wc-text));
+      }
+      .wc .wc-chip,
+      .wc .wc-dot {
+        background: color-mix(in srgb, #3366cc 22%, var(--wc-bg));
+        border: 1px solid color-mix(in srgb, #3366cc 75%, var(--wc-text));
       }
       .wc .wc-grid td.wc-today .wc-chip {
         font-weight: bold;
@@ -206,8 +214,6 @@
         margin: 0 0 1px 3px;
         vertical-align: middle;
         cursor: default;
-        background: color-mix(in srgb, #3366cc 22%, var(--widget-bg, light-dark(#fff, #1f2329)));
-        border: 1px solid color-mix(in srgb, #3366cc 75%, var(--text, light-dark(#222, #eee)));
       }
       /* The yellow tooltip with the event's details, inside the widget. */
       .wc .wc-tip {
@@ -323,6 +329,7 @@
     <script>
       /** A small iCalendar (RFC 5545) reader: the calendar's name and events, with folded lines, escapes, all-day dates, UTC and TZID times, and simple recurrences. */
       const Ics = {
+        DAY: 86400000,
         YEAR: 366 * 86400000,
         unescape: (v) => v.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1'),
         parseLine(line) {
@@ -378,7 +385,7 @@
         },
         /** Whether an event overlaps [from, to); an all-day event without an end lasts its day. */
         overlaps(ev, from, to) {
-          const end = ev.end ?? new Date(ev.start.getTime() + (ev.allDay ? 86400000 : 0));
+          const end = ev.end ?? new Date(ev.start.getTime() + (ev.allDay ? Ics.DAY : 0));
           return ev.start < to && (end > from || (end.getTime() === ev.start.getTime() && ev.start >= from));
         },
         /** The occurrences overlapping [from, to), for FREQ with INTERVAL, COUNT and UNTIL; BYDAY-style rules keep each period's first date. */
@@ -449,8 +456,10 @@
         HOUR: 3600000,
         /** Kept this long, a calendar is drawn without asking again (a refresh asks at once). */
         FRESH: 15 * 60000,
-        /** The most events the agenda's grip reveals while it's dragged. */
-        GRIP_MAX: 60,
+        /** The most events the agenda shows, and what its grip reveals while it's dragged. */
+        MOST: 60,
+        /** An event of the week or the month: the keyboard goes from one to the next. */
+        EVENT: '.wc-chip, .wc-dot',
         DAY_NAMES: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
         VIEWS: { agenda: ['Agenda', 1], week: ['Week', 7], month: ['Month', 31] },
         text: null,
@@ -476,7 +485,9 @@
           return ['MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY/MM/DD'].includes(f) ? f : 'MM/DD/YYYY';
         },
         hours24: () => widget.settings.get('timeFormat') !== '12',
-        count: () => Math.max(1, Math.min(60, Math.round(Number(widget.settings.get('count')) || 6))),
+        /** A number of events, between 1 and the most; `otherwise`, when it isn't a number. */
+        clamp: (n, otherwise) => Math.max(1, Math.min(Cal.MOST, Math.round(Number(n)) || otherwise)),
+        count: () => Cal.clamp(widget.settings.get('count'), 6),
         shift: () => Math.max(-12, Math.min(12, Math.round(Number(widget.settings.get('tzShift')) || 0))),
         /** The first day of the week in the week and month views: 1 for Monday, 0 for Sunday. */
         weekStart: () => (widget.settings.get('weekStart') === 'sunday' ? 0 : 1),
@@ -510,11 +521,7 @@
         isWeekend: (d) => d.getDay() === 0 || d.getDay() === 6,
         sameDay: (a, b) => a.toDateString() === b.toDateString(),
         monthName: (d) => d.toLocaleDateString('en-US', { month: 'long' }),
-        onDay(ev, day) {
-          const next = Cal.addDays(day, 1);
-          const end = ev.end ?? new Date(ev.start.getTime() + (ev.allDay ? 86400000 : 0));
-          return ev.start < next && (end > day || (end.getTime() === ev.start.getTime() && ev.start >= day));
-        },
+        onDay: (ev, day) => Ics.overlaps(ev, day, Cal.addDays(day, 1)),
         /** The range a view shows around the anchor; the agenda starts now. */
         range(view, anchor, first, now) {
           if (view === 'week') {
@@ -525,7 +532,7 @@
             const from = Cal.weekStartDay(new Date(anchor.getFullYear(), anchor.getMonth(), 1), first);
             const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
             // Whole weeks from the start of the week of the 1st to the week of the last day.
-            const count = Math.ceil((Math.round((last.getTime() - from.getTime()) / 86400000) + 1) / 7) * 7;
+            const count = Math.ceil((Math.round((last.getTime() - from.getTime()) / Ics.DAY) + 1) / 7) * 7;
             return { from, to: Cal.addDays(from, count), days: Array.from({ length: count }, (_, i) => Cal.addDays(from, i)) };
           }
           return { from: now, to: new Date(now.getTime() + 2 * Ics.YEAR), days: [] };
@@ -566,7 +573,7 @@
             row('Date', when),
             ...(ev.description ? [Cal.make('div', 'wc-tip-desc', ev.description.slice(0, 200))] : []),
           );
-          widget.body.querySelectorAll('.wc-on').forEach((el) => el.classList.remove('wc-on'));
+          Cal.unmark();
           if (target.tagName === 'LI') target.classList.add('wc-on');
           const root = Cal.el('.wc');
           tip.hidden = false;
@@ -583,15 +590,18 @@
           // it shows: every detail readable, the event never covered.
           if (below + h > root.clientHeight && above < 0) root.style.minHeight = `${below + h + 4}px`;
           tip.style.top = `${below + h <= root.clientHeight || above < 0 ? below : above}px`;
-          widget.body.querySelectorAll('[aria-describedby="wc-tip"]').forEach((el) => el.removeAttribute('aria-describedby'));
           // Described where the keyboard is: the row's link, else the event itself.
           (target.querySelector('a') ?? target).setAttribute('aria-describedby', 'wc-tip');
         },
         untip() {
           Cal.el('.wc-tip').hidden = true;
           Cal.el('.wc').style.minHeight = '';
-          widget.body.querySelectorAll('.wc-on').forEach((el) => el.classList.remove('wc-on'));
-          widget.body.querySelectorAll('[aria-describedby="wc-tip"]').forEach((el) => el.removeAttribute('aria-describedby'));
+          Cal.unmark();
+        },
+        /** The event the tooltip was on: no longer highlighted, no longer described by it. */
+        unmark() {
+          Cal.el('.wc-on')?.classList.remove('wc-on');
+          Cal.el('[aria-describedby="wc-tip"]')?.removeAttribute('aria-describedby');
         },
         /** An event's element: its tooltip on hover and on focus; its key finds it again after a redraw. */
         bind(el, ev) {
@@ -606,8 +616,13 @@
         roveKey: null,
         sync() {
           const target = Cal.dismissed ? null : (Cal.hovered ?? Cal.focused);
-          if (target && target.isConnected) Cal.tip(target);
+          if (target?.isConnected) Cal.tip(target);
           else Cal.untip();
+        },
+        unhover() {
+          if (!Cal.hovered) return;
+          Cal.hovered = null;
+          Cal.sync();
         },
 
         note(parts, error) {
@@ -683,17 +698,16 @@
           const nav = Cal.el('.wc-nav');
           const toolbar = Cal.el('.wc-toolbar');
           Cal.drawViews();
+          // No calendar, or one that couldn't be read: a note, and nothing else.
+          const alone = (parts, error) => {
+            Cal.note(parts, error);
+            for (const el of [toolbar, agenda, grid, empty]) el.hidden = true;
+          };
           if (!Cal.url()) {
             widget.setTitle('Webcal');
-            Cal.note(['No calendar yet. ', widget.withPreferencesLink('Add its iCal (webcal://) address in [[its settings]].')]);
-            for (const el of [toolbar, agenda, grid, empty]) el.hidden = true;
-            return;
+            return alone(['No calendar yet. ', widget.withPreferencesLink('Add its iCal (webcal://) address in [[its settings]].')]);
           }
-          if (Cal.error && !Cal.text) {
-            Cal.note([`Could not load the calendar: ${Cal.error}`], true);
-            for (const el of [toolbar, agenda, grid, empty]) el.hidden = true;
-            return;
-          }
+          if (Cal.error && !Cal.text) return alone([`Could not load the calendar: ${Cal.error}`], true);
           Cal.note([]);
           toolbar.hidden = false;
           // Loading: the agenda's rows at their size, empty, so the widget doesn't grow as the calendar comes.
@@ -745,7 +759,7 @@
         // and description are in the tooltip.
         drawAgenda(all) {
           const list = Cal.el('.wc-list');
-          const events = all.slice(0, Cal.gripping ? Math.max(Cal.GRIP_MAX, Cal.count()) : Cal.count());
+          const events = all.slice(0, Cal.gripping ? Cal.MOST : Cal.count());
           if (!events.length) {
             list.replaceChildren();
             const empty = Cal.el('.wc-empty');
@@ -832,54 +846,46 @@
           grid.querySelector('tbody').replaceChildren(...rows);
           // One Tab stop for the week's or month's events, the arrows moving between them (SWA 7.3.1): the one last
           // reached, else the first.
-          const all = [...grid.querySelectorAll('.wc-chip, .wc-dot')];
+          const all = Cal.gridEvents();
           const at = all.find((el) => el.dataset.key === Cal.roveKey) ?? all[0];
           if (at) at.tabIndex = 0;
         },
+        gridEvents: () => [...Cal.el('.wc-grid').querySelectorAll(Cal.EVENT)],
         /** The grid's event the Tab stop is on. */
         rove(el) {
-          for (const other of Cal.el('.wc-grid').querySelectorAll('.wc-chip, .wc-dot')) other.tabIndex = other === el ? 0 : -1;
+          for (const other of Cal.gridEvents()) other.tabIndex = other === el ? 0 : -1;
           Cal.roveKey = el.dataset.key;
         },
 
         /** The calendar's text: what was kept drawn at once, then asked again unless it's fresh (or a refresh asked). */
-        load(signal, fresh) {
+        async load(signal, fresh) {
           const url = Cal.httpUrl(Cal.url());
-          if (!url) {
-            Cal.draw();
-            return Promise.resolve();
+          if (!url) return Cal.draw();
+          const kept = await widget.storage.memory.get('calendar').catch(() => null);
+          if (signal.aborted) return;
+          const hit = kept?.url === url && typeof kept.text === 'string' ? kept : null;
+          if (hit) {
+            Cal.text = hit.text;
+            Cal.error = null;
           }
-          return widget.storage.memory
-            .get('calendar')
-            .catch(() => null)
-            .then((kept) => {
-              if (signal.aborted) return;
-              const hit = kept && kept.url === url && typeof kept.text === 'string' ? kept : null;
-              if (hit) {
-                Cal.text = hit.text;
-                Cal.error = null;
-              }
-              Cal.draw();
-              if (hit && !fresh && Date.now() - hit.at < Cal.FRESH) return;
-              return widget
-                .fetch(url, { signal })
-                .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
-                .then((text) => {
-                  if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('Not an iCal calendar');
-                  if (signal.aborted) return;
-                  Cal.text = text;
-                  Cal.error = null;
-                  Cal.draw();
-                  return widget.storage.memory.set('calendar', { url, at: Date.now(), text }).catch(() => {});
-                })
-                .catch((e) => {
-                  if (e.name === 'AbortError' || signal.aborted || hit) return;
-                  Cal.error = e.message || 'no answer';
-                  Cal.draw();
-                });
-            });
+          Cal.draw();
+          if (hit && !fresh && Date.now() - hit.at < Cal.FRESH) return;
+          try {
+            const response = await widget.fetch(url, { signal });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const text = await response.text();
+            if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('Not an iCal calendar');
+            if (signal.aborted) return;
+            Cal.text = text;
+            Cal.error = null;
+            Cal.draw();
+            await widget.storage.memory.set('calendar', { url, at: Date.now(), text }).catch(() => {});
+          } catch (e) {
+            if (e.name === 'AbortError' || signal.aborted || hit) return;
+            Cal.error = e.message || 'no answer';
+            Cal.draw();
+          }
         },
-
         /** A new load: the last one's request stopped, and this one's when its event's signal says so. */
         run(outer, fresh) {
           Cal.controller?.abort();
@@ -924,22 +930,14 @@
         });
         root.addEventListener('mouseout', (e) => {
           const to = e.relatedTarget;
-          if (to instanceof Element && (tip.contains(to) || (Cal.hovered && Cal.hovered.contains(to)) || eventOf(to))) return;
-          if (Cal.hovered) {
-            Cal.hovered = null;
-            Cal.sync();
-          }
+          if (to instanceof Element && (tip.contains(to) || Cal.hovered?.contains(to) || eventOf(to))) return;
+          Cal.unhover();
         });
         // Out of the widget altogether (a frame may get no mouseout then).
-        document.documentElement.addEventListener('mouseleave', () => {
-          if (Cal.hovered) {
-            Cal.hovered = null;
-            Cal.sync();
-          }
-        });
+        document.documentElement.addEventListener('mouseleave', Cal.unhover);
         root.addEventListener('focusin', (e) => {
           Cal.focused = eventOf(e.target);
-          if (Cal.focused && Cal.focused.matches('.wc-chip, .wc-dot')) Cal.rove(Cal.focused);
+          if (Cal.focused?.matches(Cal.EVENT)) Cal.rove(Cal.focused);
           Cal.dismissed = false;
           Cal.sync();
         });
@@ -957,9 +955,9 @@
             return;
           }
           // The week's or month's events: the arrows, Home and End, in the calendar's order.
-          const at = e.target instanceof Element ? e.target.closest('.wc-chip, .wc-dot') : null;
+          const at = e.target instanceof Element ? e.target.closest(Cal.EVENT) : null;
           if (!at || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-          const all = [...Cal.el('.wc-grid').querySelectorAll('.wc-chip, .wc-dot')];
+          const all = Cal.gridEvents();
           const i = all.indexOf(at);
           const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
           if (to === undefined || to < 0 || to >= all.length || to === i) return;
@@ -977,7 +975,7 @@
           },
           onDone: (n) => {
             Cal.gripping = false;
-            const count = Math.max(1, Math.min(60, Math.round(Number(n)) || 1));
+            const count = Cal.clamp(n, 1);
             if (count !== Cal.count()) widget.settings.set('count', count);
             Cal.draw();
           },

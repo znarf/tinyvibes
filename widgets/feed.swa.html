@@ -126,73 +126,67 @@
     </div>
     <script>
       const Rss = {
+        MOST: 30, // the most items a feed shows
         feed: null, // the feed drawn
         address: '', // its address
         all: false, // every item drawn, while the corner grip is dragged
+        timer: 0, // the tooltip's, before it shows
+
         el: (selector) => widget.body.querySelector(selector),
-        count: () => Math.min(Math.max(Math.round(Number(widget.settings.get('count'))) || 8, 1), 30),
-        say(text) {
+        /** A number of items, between 1 and the most; `otherwise`, when it isn't a number. */
+        count: (n, otherwise) => Math.min(Math.max(Math.round(Number(n)) || otherwise, 1), Rss.MOST),
+        say(text, failed = false) {
           const state = Rss.el('.state');
           state.textContent = text;
-          state.className = text.startsWith('looks') ? 'state failed' : 'state';
+          state.classList.toggle('failed', failed);
           state.hidden = !text;
         },
+        /** The feed's items with an address. */
+        items: () => (Rss.feed?.items ?? []).filter((item) => typeof item?.url === 'string'),
         /** An item's first lines, cut at a word. */
         lines(item, most) {
           const text = String(item.summary ?? '').trim();
           return text.length > most ? `${text.slice(0, most).replace(/\s+\S*$/, '')}…` : text;
         },
         row(item, rich) {
-          const a = document.createElement('a');
-          a.className = 'ext-link';
-          a.href = item.url;
-          a.textContent = item.title || item.url; // text, never markup
           const li = document.createElement('li');
           if (rich && typeof item.image === 'string' && /^https:/.test(item.image)) {
-            const img = document.createElement('img');
-            Object.assign(img, { src: item.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+            const img = Object.assign(document.createElement('img'), { src: item.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
             img.addEventListener('error', () => img.remove());
             li.append(img);
           }
-          li.append(a);
-          if (rich && item.summary) {
-            const p = document.createElement('p');
-            p.textContent = Rss.lines(item, 300);
-            li.append(p);
-          }
+          // Text, never markup.
+          li.append(Object.assign(document.createElement('a'), { className: 'ext-link', href: item.url, textContent: item.title || item.url }));
+          if (rich && item.summary) li.append(Object.assign(document.createElement('p'), { textContent: Rss.lines(item, 300) }));
           return li;
         },
-        /** The feed's items with an address. */
-        items: () => (Rss.feed?.items ?? []).filter((item) => typeof item?.url === 'string'),
         draw() {
-          const feed = Rss.feed;
           document.documentElement.style.background = String(widget.settings.get('color') || '#ffffff');
-          if (!feed) return;
-          widget.setTitle(String(widget.settings.get('title') || feed.title || 'RSS Reader'));
-          const rich = String(widget.settings.get('details')) === 'true';
-          const items = Rss.items().slice(0, Rss.all ? 30 : Rss.count());
+          if (!Rss.feed) return;
+          widget.setTitle(String(widget.settings.get('title') || Rss.feed.title || 'RSS Reader'));
+          const rich = widget.settings.get('details') === true;
+          const items = Rss.items().slice(0, Rss.all ? Rss.MOST : Rss.count(widget.settings.get('count'), 8));
           Rss.hideTip();
           const list = Rss.el('ul');
-          list.className = rich ? 'rich' : '';
+          list.classList.toggle('rich', rich);
           list.replaceChildren(...items.map((item) => Rss.row(item, rich)));
           Rss.say(items.length ? '' : 'No headlines in this feed.');
         },
-        load(event, fresh) {
+        /** Asks for the feed and draws it. One that fails leaves the headlines there, unless they are another feed's. */
+        async load(signal, fresh) {
           const address = String(widget.settings.get('feed'));
-          return widget.fetchFeed(address, { signal: event.signal, fresh }).then(
-            (feed) => {
-              Rss.feed = feed && Array.isArray(feed.items) ? feed : { items: [] };
-              Rss.address = address;
-              Rss.draw();
-            },
-            (error) => {
-              if (error.name === 'AbortError') return;
-              if (address !== Rss.address) Rss.el('ul').replaceChildren();
-              if (!Rss.el('li')) Rss.say('looks like this feed is not valid or currently not responding');
-            },
-          );
+          try {
+            const feed = await widget.fetchFeed(address, { signal, fresh });
+            Rss.feed = Array.isArray(feed?.items) ? feed : { items: [] };
+            Rss.address = address;
+            Rss.draw();
+          } catch (error) {
+            if (error.name === 'AbortError') return;
+            if (address !== Rss.address) Rss.el('ul').replaceChildren();
+            if (!Rss.el('li')) Rss.say('looks like this feed is not valid or currently not responding', true);
+          }
         },
-        timer: 0,
+
         hideTip() {
           clearTimeout(Rss.timer);
           const tip = Rss.el('.tip');
@@ -205,14 +199,31 @@
           const li = a.closest('li');
           const item = Rss.items()[[...li.parentNode.children].indexOf(li)];
           const text = item && Rss.lines(item, 220);
-          if (!text || Rss.el('ul').className === 'rich') return;
+          if (!text || li.parentNode.classList.contains('rich')) return;
           const tip = Rss.el('.tip');
           tip.textContent = text;
           tip.hidden = false;
           const under = li.offsetTop + li.offsetHeight + 1;
+          const over = li.offsetTop - tip.offsetHeight - 1;
           const fits = under + tip.offsetHeight <= Rss.el('.rss').offsetHeight;
-          tip.style.top = `${fits || li.offsetTop < tip.offsetHeight + 1 ? under : li.offsetTop - tip.offsetHeight - 1}px`;
+          tip.style.top = `${fits || over < 0 ? under : over}px`;
           a.setAttribute('aria-describedby', 'rss-tip');
+        },
+        /** A headline's tooltip: after a moment under the pointer, at once with the focus; Escape hides it. */
+        tips(list) {
+          const later = (delay) => (event) => {
+            const a = event.target.closest('a');
+            if (!a) return;
+            clearTimeout(Rss.timer);
+            Rss.timer = setTimeout(() => Rss.showTip(a), delay);
+          };
+          list.addEventListener('mouseover', later(400));
+          list.addEventListener('focusin', later(0));
+          list.addEventListener('mouseout', Rss.hideTip);
+          list.addEventListener('focusout', Rss.hideTip);
+          list.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !Rss.el('.tip').hidden) (event.stopPropagation(), Rss.hideTip());
+          });
         },
       };
       widget.addEventListener('load', (event) => {
@@ -225,22 +236,7 @@
           e.preventDefault();
           widget.openURL(a.href);
         });
-        for (const [type, delay] of [
-          ['mouseover', 400],
-          ['focusin', 0],
-        ]) {
-          list.addEventListener(type, (e) => {
-            const a = e.target.closest('a');
-            if (!a) return;
-            clearTimeout(Rss.timer);
-            Rss.timer = setTimeout(() => Rss.showTip(a), delay);
-          });
-        }
-        list.addEventListener('mouseout', Rss.hideTip);
-        list.addEventListener('focusout', Rss.hideTip);
-        list.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && !Rss.el('.tip').hidden) (e.stopPropagation(), Rss.hideTip());
-        });
+        Rss.tips(list);
         widget.readItems(list, 'li');
         widget.countGrip(Rss.el('.rss'), 'li', {
           setting: 'count',
@@ -250,17 +246,17 @@
           },
           onDone: (n) => {
             Rss.all = false;
-            widget.settings.set('count', Math.min(Math.max(Math.round(Number(n)) || 1, 1), 30));
+            widget.settings.set('count', Rss.count(n, 1));
             Rss.draw();
           },
         });
-        event.waitUntil(Rss.load(event, false));
+        event.waitUntil(Rss.load(event.signal, false));
       });
-      widget.addEventListener('refresh', (event) => event.waitUntil(Rss.load(event, true)));
+      widget.addEventListener('refresh', (event) => event.waitUntil(Rss.load(event.signal, true)));
       // Another feed is asked for; the other settings draw the one there again.
       widget.addEventListener('settingschange', (event) => {
         event.preventDefault();
-        if (String(widget.settings.get('feed')) !== Rss.address) Rss.load({}, false);
+        if (String(widget.settings.get('feed')) !== Rss.address) Rss.load(undefined, false);
         else Rss.draw();
       });
     </script>

@@ -59,9 +59,6 @@
         padding: 0 2px;
         line-height: 0;
       }
-      .todo li:not(:hover, :focus-within) .tool {
-        visibility: hidden;
-      }
       /* Under a finger, the text scrolls the page: the task is taken by this grip. */
       .todo .grip {
         display: none;
@@ -74,8 +71,11 @@
         .todo .grip {
           display: block;
         }
+      }
+      /* With a pointer, the pencil and the cross show on the task it is over, or the keyboard is in. */
+      @media (hover: hover) {
         .todo li:not(:hover, :focus-within) .tool {
-          visibility: visible;
+          visibility: hidden;
         }
       }
       /* The task being moved: a red dashed outline. */
@@ -151,6 +151,12 @@
       const DAY = 24 * 3600 * 1000;
       const Todo = {
         el: (selector) => widget.body.querySelector(selector),
+        make(tag, props, ...children) {
+          const el = Object.assign(document.createElement(tag), props);
+          el.append(...children);
+          return el;
+        },
+        index: (li) => [...li.parentNode.children].indexOf(li),
         /** The tasks, `{ text, done }`, `done` the time it was ticked; those ticked over a day ago gone. */
         items() {
           let items;
@@ -169,49 +175,6 @@
           Todo.draw();
           if (focus !== undefined) Todo.el('ul').children[focus]?.querySelector('.text').focus();
         },
-        tool(label, picture, onclick) {
-          const tool = document.createElement('button');
-          tool.type = 'button';
-          tool.className = 'tool';
-          tool.title = label.split(' ')[0];
-          tool.setAttribute('aria-label', label);
-          tool.innerHTML = `<img src="img/${picture}.svg" alt="">`;
-          tool.addEventListener('click', onclick);
-          return tool;
-        },
-        row(item, index) {
-          const box = document.createElement('input');
-          box.type = 'checkbox';
-          box.checked = Boolean(item.done);
-          box.setAttribute('aria-label', `Done: ${item.text}`);
-          box.addEventListener('change', () => {
-            const all = Todo.items();
-            all[index] = { ...item, done: box.checked ? Date.now() : 0 };
-            Todo.save(all);
-          });
-          const text = document.createElement('button');
-          text.type = 'button';
-          text.className = 'text';
-          text.textContent = item.text;
-          text.title = 'Rename, or drag to reorder';
-          text.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
-          const grip = document.createElement('span');
-          grip.className = 'grip';
-          const li = document.createElement('li');
-          li.className = item.done ? 'done' : '';
-          li.append(
-            grip,
-            box,
-            text,
-            Todo.tool(`Edit ${item.text}`, 'edit', () => Todo.rename(li, index)),
-            Todo.tool(`Delete ${item.text}`, 'delete', () => {
-              const all = Todo.items().filter((_, i) => i !== index);
-              Todo.save(all, Math.min(index, all.length - 1));
-              if (!all.length) Todo.el('.new').focus();
-            }),
-          );
-          return li;
-        },
         draw() {
           const title = String(widget.settings.get('title') ?? '').trim();
           widget.setTitle(title ? `To Do List : ${title}` : 'To Do List');
@@ -220,15 +183,44 @@
           Todo.el('.empty').hidden = items.length > 0;
           Todo.el('ul').replaceChildren(...items.map(Todo.row));
         },
+        /** A task's pencil or cross. */
+        tool(verb, name, onclick) {
+          const picture = Todo.make('img', { src: `img/${verb.toLowerCase()}.svg`, alt: '' });
+          return Todo.make('button', { type: 'button', className: 'tool', title: verb, ariaLabel: `${verb} ${name}`, onclick }, picture);
+        },
+        row(item, index) {
+          const box = Todo.make('input', { type: 'checkbox', checked: Boolean(item.done), ariaLabel: `Done: ${item.text}` });
+          box.addEventListener('change', () => {
+            const all = Todo.items();
+            all[index] = { ...item, done: box.checked ? Date.now() : 0 };
+            Todo.save(all);
+          });
+          const text = Todo.make(
+            'button',
+            { type: 'button', className: 'text', title: 'Rename, or drag to reorder', ariaKeyShortcuts: 'Alt+ArrowUp Alt+ArrowDown' },
+            item.text,
+          );
+          const li = Todo.make(
+            'li',
+            { className: item.done ? 'done' : '' },
+            Todo.make('span', { className: 'grip' }),
+            box,
+            text,
+            Todo.tool('Edit', item.text, () => Todo.rename(li)),
+            Todo.tool('Delete', item.text, () => {
+              const all = Todo.items().filter((_, i) => i !== index);
+              Todo.save(all, Math.min(index, all.length - 1));
+              if (!all.length) Todo.el('.new').focus();
+            }),
+          );
+          return li;
+        },
         /** A task's text in a field, in its place: Enter or leaving keeps it, Escape doesn't. */
-        rename(li, index) {
+        rename(li) {
           const text = li.querySelector('.text');
-          if (!text) return;
-          const field = document.createElement('input');
-          field.className = 'field';
-          field.maxLength = 150;
-          field.value = text.textContent;
-          field.setAttribute('aria-label', `Rename ${text.textContent}`);
+          if (!text) return; // being renamed already
+          const index = Todo.index(li);
+          const field = Todo.make('input', { className: 'field', maxLength: 150, value: text.textContent, ariaLabel: `Rename ${text.textContent}` });
           let left = false;
           const end = (keep, focus) => {
             if (left) return;
@@ -261,13 +253,12 @@
         drag(list) {
           let taken = null; // { li, from, y, moving, id }
           let dragged = false;
-          const rows = () => [...list.children];
           list.addEventListener('pointerdown', (event) => {
             const handle = event.target.closest('.text, .grip');
             if (!handle || event.button !== 0) return;
             if (event.pointerType === 'touch' && !handle.matches('.grip')) return;
             const li = handle.closest('li');
-            taken = { li, from: rows().indexOf(li), y: event.clientY, moving: false, id: event.pointerId };
+            taken = { li, from: Todo.index(li), y: event.clientY, moving: false, id: event.pointerId };
           });
           list.addEventListener('pointermove', (event) => {
             if (!taken || event.pointerId !== taken.id) return;
@@ -278,13 +269,12 @@
               taken.li.classList.add('moving');
               Todo.el('.todo').classList.add('sorting');
             }
-            const over = rows().find((row) => {
+            const rows = [...list.children];
+            const over = rows.find((row) => {
               const box = row.getBoundingClientRect();
               return row !== taken.li && event.clientY >= box.top && event.clientY < box.bottom;
             });
-            if (!over) return;
-            const after = rows().indexOf(over) > rows().indexOf(taken.li);
-            list.insertBefore(taken.li, after ? over.nextSibling : over);
+            if (over) list.insertBefore(taken.li, rows.indexOf(over) > rows.indexOf(taken.li) ? over.nextSibling : over);
           });
           const drop = (event) => {
             if (!taken || event.pointerId !== taken.id) return;
@@ -294,30 +284,14 @@
             dragged = true;
             setTimeout(() => (dragged = false), 0);
             Todo.el('.todo').classList.remove('sorting');
-            const to = rows().indexOf(li);
+            const to = Todo.index(li);
             if (event.type === 'pointerup' && to !== from) Todo.move(from, to);
             else Todo.draw();
           };
           list.addEventListener('pointerup', drop);
           list.addEventListener('pointercancel', drop);
-          list.addEventListener(
-            'click',
-            (event) => {
-              if (dragged) (event.stopPropagation(), event.preventDefault());
-            },
-            true,
-          );
-          list.addEventListener('click', (event) => {
-            const li = event.target.closest('.text')?.closest('li');
-            if (li) Todo.rename(li, rows().indexOf(li));
-          });
-          list.addEventListener('keydown', (event) => {
-            const text = event.target.closest('.text');
-            if (!text || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
-            event.preventDefault();
-            const from = rows().indexOf(text.closest('li'));
-            Todo.move(from, from + (event.key === 'ArrowUp' ? -1 : 1));
-          });
+          const swallow = (event) => dragged && (event.stopPropagation(), event.preventDefault());
+          list.addEventListener('click', swallow, true);
         },
         /** "New To Do": a field in its place; Enter adds the task and waits for the next, Escape or leaving closes it. */
         adding() {
@@ -354,14 +328,26 @@
         },
       };
       widget.addEventListener('load', () => {
-        Todo.drag(Todo.el('ul'));
+        const list = Todo.el('ul');
+        Todo.drag(list);
+        list.addEventListener('click', (event) => {
+          const text = event.target.closest('.text');
+          if (text) Todo.rename(text.closest('li'));
+        });
+        list.addEventListener('keydown', (event) => {
+          const text = event.target.closest('.text');
+          if (!text || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          const from = Todo.index(text.closest('li'));
+          Todo.move(from, from + (event.key === 'ArrowUp' ? -1 : 1));
+        });
         Todo.adding();
         Todo.draw();
       });
       widget.addEventListener('settingschange', (event) => {
         event.preventDefault();
         // A task being renamed keeps its field: its own tasks kept don't draw over it.
-        if (!widget.body.querySelector('li .field')) Todo.draw();
+        if (!Todo.el('li .field')) Todo.draw();
       });
       widget.addEventListener('refresh', Todo.draw);
     </script>

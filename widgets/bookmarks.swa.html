@@ -93,12 +93,10 @@
         cursor: pointer;
         line-height: 0;
       }
-      .bm li:not(:hover, :focus-within) .tool {
-        visibility: hidden;
-      }
-      @media (hover: none) {
+      /* With a pointer, the pencil and the cross show on the bookmark it is over, or the keyboard is in. */
+      @media (hover: hover) {
         .bm li:not(:hover, :focus-within) .tool {
-          visibility: visible;
+          visibility: hidden;
         }
       }
       .bm form {
@@ -187,12 +185,29 @@
         </p>
         <p class="hint">A bookmark with another tag keeps that one.</p>
       </div>
-      <p class="say" role="status"></p>
+      <p class="say" role="status" hidden></p>
     </div>
     <script>
       const Bookmarks = {
         el: (selector) => widget.body.querySelector(selector),
-        target: null, // the open form whose Tags the tag list fills: the add form, or a bookmark's
+        make(tag, props, ...children) {
+          const el = Object.assign(document.createElement(tag), props);
+          el.append(...children);
+          return el;
+        },
+        button: (text, onclick) => Bookmarks.make('button', { type: 'button', onclick }, text),
+        /** A bookmark's pencil or cross. */
+        tool(verb, name, onclick) {
+          const picture = Bookmarks.make('img', { src: `img/${verb.toLowerCase()}.svg`, alt: '' });
+          return Bookmarks.make('button', { type: 'button', className: 'tool', title: verb, ariaLabel: `${verb} ${name}`, onclick }, picture);
+        },
+        say(text) {
+          Bookmarks.el('.say').textContent = text;
+          Bookmarks.el('.say').hidden = !text;
+        },
+        /** "1 bookmark", "3 bookmarks". */
+        count: (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`,
+
         /** The links, `{ title, url, tags }`. */
         links() {
           let links;
@@ -209,74 +224,81 @@
           widget.settings.set('links', JSON.stringify(links));
           Bookmarks.draw();
         },
-        say(text) {
-          Bookmarks.el('.say').textContent = text;
-          Bookmarks.el('.say').hidden = !text;
-        },
+
+        // Tags: a name is the same whatever its case, and shows as first written.
         same: (a, b) => a.toLowerCase() === b.toLowerCase(),
-        /** "a, B, a" as tags, each once. */
-        parseTags(text) {
+        has: (tags, tag) => tags.some((t) => Bookmarks.same(t, tag)),
+        /** The tags, each once. */
+        unique(tags) {
           const seen = new Set();
-          return String(text)
-            .split(',')
-            .map((tag) => tag.trim().slice(0, 40))
-            .filter((tag) => tag && !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));
+          return tags.filter((tag) => !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()));
         },
+        /** "a, B, a" as tags. */
+        parseTags: (text) =>
+          Bookmarks.unique(
+            String(text)
+              .split(',')
+              .map((tag) => tag.trim().slice(0, 40))
+              .filter(Boolean),
+          ),
+        /** Every tag the links have, in alphabetical order. */
+        tags: (links) =>
+          Bookmarks.unique(links.flatMap((link) => link.tags)).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })),
+        /** The tag shown, while a bookmark still has it; else all of them. */
+        tag(links) {
+          const tag = String(widget.settings.get('tag') ?? '');
+          return Bookmarks.tags(links).find((name) => Bookmarks.same(name, tag)) ?? '';
+        },
+
         /** An address typed without its scheme is https's; only the web's are kept. */
         address(text) {
           const typed = text.trim();
           const url = URL.parse(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
           return typed && url && /^https?:$/.test(url.protocol) ? url.href : null;
         },
-        tags(links) {
-          const tags = new Map();
-          for (const tag of links.flatMap((link) => link.tags)) if (!tags.has(tag.toLowerCase())) tags.set(tag.toLowerCase(), tag);
-          return [...tags.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+        /** What a form holds, as a link; with an address that isn't the web's, nothing, and the focus on it. */
+        read(form) {
+          const { title, url, tags } = form.elements;
+          const address = Bookmarks.address(url.value);
+          if (!address) return url.focus();
+          return { title: title.value.trim(), url: address, tags: Bookmarks.parseTags(tags.value) };
         },
-        /** The tag shown, while a bookmark still has it; else all of them. */
-        tag(links) {
-          const tag = String(widget.settings.get('tag') ?? '');
-          return Bookmarks.tags(links).find((name) => Bookmarks.same(name, tag)) ?? '';
+        /** The open form whose Tags the tag list fills: a bookmark's own, else the one that adds. */
+        form() {
+          const add = Bookmarks.el('form.add');
+          return Bookmarks.el('li.editing form') ?? (add.hidden ? null : add);
         },
-        button(text, onclick) {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.textContent = text;
-          button.addEventListener('click', onclick);
-          return button;
-        },
-        tool(label, picture, onclick) {
-          const tool = Bookmarks.button('', onclick);
-          tool.className = 'tool';
-          tool.title = label.split(' ')[0];
-          tool.setAttribute('aria-label', label);
-          tool.innerHTML = `<img src="img/${picture}.svg" alt="">`;
-          return tool;
+
+        /** The tag list, folded or not. */
+        openTags(open) {
+          Bookmarks.el('.tags').hidden = !open;
+          Bookmarks.el('.tags-bar').setAttribute('aria-expanded', String(open));
         },
         /** The tag list: a tag chosen, or, while a form is open, put in its Tags or taken out. */
-        drawTags(links, tag) {
-          const field = Bookmarks.target?.elements.tags;
-          const inForm = field ? Bookmarks.parseTags(field.value).map((t) => t.toLowerCase()) : [];
+        drawTags(links = Bookmarks.links(), tag = Bookmarks.tag(links)) {
+          const field = Bookmarks.form()?.elements.tags;
+          const inForm = field ? Bookmarks.parseTags(field.value) : [];
           Bookmarks.el('.tags').replaceChildren(
             ...['', ...Bookmarks.tags(links)].map((name) => {
-              const choose = Bookmarks.button(name || 'all', () => {
-                if (field && name) {
-                  const now = Bookmarks.parseTags(field.value);
-                  const next = now.some((t) => Bookmarks.same(t, name))
-                    ? now.filter((t) => !Bookmarks.same(t, name))
-                    : [...now, name];
-                  field.value = next.join(', ');
-                  Bookmarks.drawTags(Bookmarks.links(), tag);
-                  return;
-                }
-                widget.settings.set('tag', name);
-                Bookmarks.draw();
+              if (!field || !name) {
+                const choose = Bookmarks.button(name || 'all', () => {
+                  widget.settings.set('tag', name);
+                  Bookmarks.draw();
+                });
+                choose.ariaPressed = String(name === tag);
+                return choose;
+              }
+              const toggle = Bookmarks.button(name, () => {
+                const now = Bookmarks.parseTags(field.value);
+                const next = Bookmarks.has(now, name) ? now.filter((t) => !Bookmarks.same(t, name)) : [...now, name];
+                field.value = next.join(', ');
+                Bookmarks.drawTags();
               });
               // Keeps the focus in the form, so Enter still sends it.
-              if (field && name) choose.addEventListener('mousedown', (event) => event.preventDefault());
-              choose.setAttribute('aria-pressed', String(field && name ? inForm.includes(name.toLowerCase()) : name === tag));
-              if (field && name) choose.title = 'Add this tag to the form';
-              return choose;
+              toggle.addEventListener('mousedown', (event) => event.preventDefault());
+              toggle.ariaPressed = String(Bookmarks.has(inForm, name));
+              toggle.title = 'Add this tag to the form';
+              return toggle;
             }),
           );
         },
@@ -284,16 +306,13 @@
           const all = Bookmarks.links();
           const tag = Bookmarks.tag(all);
           widget.setTitle(tag ? `Bookmarks : ${tag.toUpperCase()}` : 'Bookmarks');
-          const open = String(widget.settings.get('tagsOpen')) === 'true';
-          Bookmarks.el('.tags').hidden = !open;
-          Bookmarks.el('.tags-bar').setAttribute('aria-expanded', String(open));
-          if (Bookmarks.target && !Bookmarks.target.isConnected) Bookmarks.target = null;
-          Bookmarks.drawTags(all, tag);
+          Bookmarks.openTags(String(widget.settings.get('tagsOpen')) === 'true');
           const shown = all
-            .filter((link) => !tag || link.tags.some((t) => Bookmarks.same(t, tag)))
+            .filter((link) => !tag || Bookmarks.has(link.tags, tag))
             .sort((a, b) => (a.title || a.url).localeCompare(b.title || b.url, undefined, { sensitivity: 'base' }));
           Bookmarks.el('.empty').hidden = shown.length > 0;
           Bookmarks.el('ul').replaceChildren(...shown.map(Bookmarks.row));
+          Bookmarks.drawTags(all, tag);
           const tagButton = Bookmarks.el('.delete-tag');
           tagButton.textContent = tag ? `Delete the current tag: ${tag.toUpperCase()}` : 'Delete the current tag';
           tagButton.disabled = !tag;
@@ -301,65 +320,65 @@
         },
         row(link) {
           const name = link.title || link.url;
-          const a = document.createElement('a');
-          a.href = link.url;
-          a.textContent = name;
-          a.title = link.url;
+          const a = Bookmarks.make('a', { href: link.url, title: link.url }, name);
           a.addEventListener('click', (event) => (event.preventDefault(), widget.openURL(link.url)));
-          const li = document.createElement('li');
-          li.append(
+          const li = Bookmarks.make(
+            'li',
+            {},
             a,
-            Bookmarks.tool(`Edit ${name}`, 'edit', () => Bookmarks.edit(li, link)),
-            Bookmarks.tool(`Delete ${name}`, 'delete', () => Bookmarks.save(Bookmarks.links().filter((l) => l.url !== link.url))),
+            Bookmarks.tool('Edit', name, () => Bookmarks.edit(li, link)),
+            Bookmarks.tool('Delete', name, () => Bookmarks.save(Bookmarks.links().filter((l) => l.url !== link.url))),
           );
           return li;
         },
         /** A bookmark's own form, in its row: Save keeps it, Cancel or Escape leaves it as it was. */
         edit(li, link) {
-          const form = document.createElement('form');
-          const field = (label, name, value) => {
-            const id = `bm-edit-${name}`;
-            const text = document.createElement('label');
-            text.htmlFor = id;
-            text.textContent = label;
-            const input = document.createElement('input');
-            Object.assign(input, { id, name, value });
-            form.append(text, input);
-            return input;
-          };
-          const title = field('Title', 'title', link.title ?? '');
-          title.maxLength = 100;
-          field('URL', 'url', link.url);
-          field('Tags', 'tags', link.tags.join(', '));
-          const buttons = document.createElement('span');
-          buttons.className = 'buttons';
-          const save = document.createElement('button');
-          save.textContent = 'Save';
+          const field = (label, name, value, props) => [
+            Bookmarks.make('label', { htmlFor: `bm-edit-${name}` }, label),
+            Bookmarks.make('input', { id: `bm-edit-${name}`, name, value, ...props }),
+          ];
+          let at = link.url; // its address, where the focus goes back
           const close = () => {
-            Bookmarks.target = Bookmarks.el('form.add').hidden ? null : Bookmarks.el('form.add');
+            li.replaceChildren();
             Bookmarks.draw();
-            [...Bookmarks.el('ul').querySelectorAll('a')].find((a) => a.href === link.url)?.focus();
+            [...Bookmarks.el('ul').querySelectorAll('a')].find((a) => a.href === at)?.focus();
           };
-          buttons.append(save, Bookmarks.button('Cancel', close));
-          form.append(buttons);
+          const form = Bookmarks.make(
+            'form',
+            {},
+            ...field('Title', 'title', link.title ?? '', { maxLength: 100 }),
+            ...field('URL', 'url', link.url),
+            ...field('Tags', 'tags', link.tags.join(', ')),
+            Bookmarks.make('span', { className: 'buttons' }, Bookmarks.make('button', {}, 'Save'), Bookmarks.button('Cancel', close)),
+          );
           form.addEventListener('keydown', (event) => event.key === 'Escape' && (event.stopPropagation(), close()));
           form.addEventListener('submit', (event) => {
             event.preventDefault();
-            const url = Bookmarks.address(form.elements.url.value);
-            if (!url) return form.elements.url.focus();
-            const changed = { title: form.elements.title.value.trim(), url, tags: Bookmarks.parseTags(form.elements.tags.value) };
-            const others = Bookmarks.links().filter((l) => l.url !== link.url && l.url !== url);
-            link = changed;
+            const changed = Bookmarks.read(form);
+            if (!changed) return;
+            const others = Bookmarks.links().filter((l) => l.url !== link.url && l.url !== changed.url);
             widget.settings.set('links', JSON.stringify([...others, changed]));
+            at = changed.url;
             close();
           });
           li.className = 'editing';
           li.replaceChildren(form);
-          Bookmarks.target = form;
-          Bookmarks.drawTags(Bookmarks.links(), Bookmarks.tag(Bookmarks.links()));
-          title.focus();
-          title.select();
+          Bookmarks.drawTags();
+          form.elements.title.focus();
+          form.elements.title.select();
         },
+        /** The form that adds: the tag list opens, so the new tags show, and the list shown is one the bookmark went into. */
+        add(form) {
+          const link = Bookmarks.read(form);
+          if (!link) return;
+          form.reset();
+          const tag = Bookmarks.tag(Bookmarks.links());
+          if (tag && !Bookmarks.has(link.tags, tag)) widget.settings.set('tag', link.tags[0] ?? '');
+          widget.settings.set('tagsOpen', 'true');
+          Bookmarks.save([...Bookmarks.links().filter((l) => l.url !== link.url), link]);
+          form.elements.title.focus();
+        },
+
         /**
          * A browser's bookmarks file: nested <DL> lists where <H3> is a folder and <A> a bookmark, tagged with the
          * folder it is in; those at the top stay untagged.
@@ -384,17 +403,17 @@
           const before = byUrl.size;
           for (const link of found) {
             const same = byUrl.get(link.url);
-            if (same) same.tags = Bookmarks.parseTags([...same.tags, ...link.tags].join(','));
+            if (same) same.tags = Bookmarks.unique([...same.tags, ...link.tags]);
             else byUrl.set(link.url, link);
           }
           const folders = new Set(found.flatMap((link) => link.tags)).size;
-          const added = byUrl.size - before;
           widget.settings.set('tagsOpen', 'true');
           Bookmarks.save([...byUrl.values()]);
           Bookmarks.say(
-            `${added} bookmark${added === 1 ? '' : 's'} imported, ${folders} folder${folders === 1 ? '' : 's'} turned into tags.`,
+            `${Bookmarks.count(byUrl.size - before, 'bookmark')} imported, ${Bookmarks.count(folders, 'folder')} turned into tags.`,
           );
         },
+
         /** Asks in place before deleting: the answer that keeps them has the focus. */
         ask(question, run) {
           const section = Bookmarks.el('.delete');
@@ -414,6 +433,26 @@
           sure.onkeydown = (event) => event.key === 'Escape' && (event.stopPropagation(), end(false));
           sure.querySelector('.no').focus();
         },
+        deleteAll() {
+          Bookmarks.ask(`Delete all ${Bookmarks.count(Bookmarks.links().length, 'bookmark')}?`, () => {
+            widget.settings.set('tag', '');
+            Bookmarks.save([]);
+          });
+        },
+        /** The current tag's bookmarks go; one with another tag only loses this one. */
+        deleteTag() {
+          const tag = Bookmarks.tag(Bookmarks.links());
+          const tagged = (link) => Bookmarks.has(link.tags, tag);
+          const count = Bookmarks.links().filter(tagged).length;
+          Bookmarks.ask(`Delete the ${Bookmarks.count(count, 'bookmark')} of the tag ${tag.toUpperCase()}?`, () => {
+            const kept = Bookmarks.links()
+              .filter((link) => !tagged(link) || link.tags.length > 1)
+              .map((link) => (tagged(link) ? { ...link, tags: link.tags.filter((t) => !Bookmarks.same(t, tag)) } : link));
+            widget.settings.set('tag', '');
+            Bookmarks.save(kept);
+          });
+        },
+
         /** The three sections under the list, one open at a time. */
         sections() {
           const bars = [...widget.body.querySelectorAll('[data-opens]')];
@@ -426,71 +465,34 @@
                 other.setAttribute('aria-expanded', String(other === bar && opening));
               }
               Bookmarks.say('');
-              const add = Bookmarks.el('form.add');
-              if (!Bookmarks.target || Bookmarks.target === add) Bookmarks.target = add.hidden ? null : add;
-              Bookmarks.drawTags(Bookmarks.links(), Bookmarks.tag(Bookmarks.links()));
-              if (opening && bar.dataset.opens === 'add') add.elements.title.focus();
+              Bookmarks.drawTags();
+              if (opening && bar.dataset.opens === 'add') Bookmarks.el('form.add').elements.title.focus();
             });
           }
         },
       };
       widget.addEventListener('load', () => {
-        const form = Bookmarks.el('form.add');
         // Folded or not, kept; the list isn't drawn again, a bookmark's open form staying as it is.
         Bookmarks.el('.tags-bar').addEventListener('click', () => {
           const open = Bookmarks.el('.tags').hidden;
           widget.settings.set('tagsOpen', String(open));
-          Bookmarks.el('.tags').hidden = !open;
-          Bookmarks.el('.tags-bar').setAttribute('aria-expanded', String(open));
+          Bookmarks.openTags(open);
         });
         Bookmarks.sections();
-        form.addEventListener('submit', (event) => {
-          event.preventDefault();
-          const url = Bookmarks.address(form.elements.url.value);
-          if (!url) return form.elements.url.focus();
-          const tags = Bookmarks.parseTags(form.elements.tags.value);
-          const title = form.elements.title.value.trim();
-          form.reset();
-          // The tag list opens, so the new tags show; and the list shown is one the bookmark went into.
-          const tag = Bookmarks.tag(Bookmarks.links());
-          if (tag && !tags.some((t) => Bookmarks.same(t, tag))) widget.settings.set('tag', tags[0] ?? '');
-          widget.settings.set('tagsOpen', 'true');
-          Bookmarks.save([...Bookmarks.links().filter((l) => l.url !== url), { title, url, tags }]);
-          form.elements.title.focus();
-        });
+        Bookmarks.el('form.add').addEventListener('submit', (event) => (event.preventDefault(), Bookmarks.add(event.target)));
         Bookmarks.el('#bm-file').addEventListener('change', (event) => {
           const [file] = event.target.files;
           event.target.value = '';
           if (file) Bookmarks.importFile(file);
         });
-        Bookmarks.el('.delete-all').addEventListener('click', () => {
-          const count = Bookmarks.links().length;
-          Bookmarks.ask(`Delete all ${count} bookmark${count === 1 ? '' : 's'}?`, () => {
-            widget.settings.set('tag', '');
-            Bookmarks.save([]);
-          });
-        });
-        Bookmarks.el('.delete-tag').addEventListener('click', () => {
-          const tag = Bookmarks.tag(Bookmarks.links());
-          const has = (link) => link.tags.some((t) => Bookmarks.same(t, tag));
-          const count = Bookmarks.links().filter(has).length;
-          Bookmarks.ask(`Delete the ${count} bookmark${count === 1 ? '' : 's'} of the tag ${tag.toUpperCase()}?`, () => {
-            const kept = Bookmarks.links()
-              .filter((link) => !has(link) || link.tags.length > 1)
-              .map((link) => (has(link) ? { ...link, tags: link.tags.filter((t) => !Bookmarks.same(t, tag)) } : link));
-            widget.settings.set('tag', '');
-            Bookmarks.save(kept);
-          });
-        });
-        Bookmarks.say('');
+        Bookmarks.el('.delete-all').addEventListener('click', Bookmarks.deleteAll);
+        Bookmarks.el('.delete-tag').addEventListener('click', Bookmarks.deleteTag);
         Bookmarks.draw();
       });
-      widget.addEventListener('settingschange', (event) => {
-        event.preventDefault();
-        // A bookmark being edited keeps its form.
-        if (!widget.body.querySelector('li.editing')) Bookmarks.draw();
-      });
-      widget.addEventListener('refresh', () => widget.body.querySelector('li.editing') || Bookmarks.draw());
+      // A bookmark being edited keeps its form.
+      const redraw = () => Bookmarks.el('li.editing') || Bookmarks.draw();
+      widget.addEventListener('settingschange', (event) => (event.preventDefault(), redraw()));
+      widget.addEventListener('refresh', redraw);
     </script>
   </body>
 </html>
