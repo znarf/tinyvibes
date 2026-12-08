@@ -15,18 +15,18 @@
     "node": ">=22.22"
   },
   "dependencies": {
-    "@startside/rwa": "1.0.7",
-    "@startside/swa": "1.0.7",
+    "@startside/rwa": "1.0.10",
+    "@startside/swa": "1.0.10",
     "ipaddr.js": "2.5.0",
     "rss-parser": "3.13.0",
     "sirv": "3.0.2",
     "sortablejs": "1.15.7",
-    "undici": "8.13.1"
+    "undici": "8.14.1"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "eslint": "10.15.0",
-    "globals": "17.14.0",
-    "prettier": "3.10.1"
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.2"
   }
 }

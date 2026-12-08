@@ -88,9 +88,11 @@ function open(address, widget) {
   if (widget.mayAct()) window.open(url.href, '_blank', 'noopener,noreferrer');
 }
 
-async function respond({ reqId, kind, url }, widget) {
+async function respond({ reqId, kind, url, method }, widget) {
   const { post, signal } = widget; // of this load: a reloaded frame starts its request ids again
   try {
+    // A write (POST, PUT, PATCH, DELETE) goes to a site with the person's key for it: tinyvibes keeps none.
+    if (method !== undefined) throw new Error('Not supported');
     if (!['text', 'json', 'jsonfeed', 'image'].includes(kind)) throw new Error('Not supported');
     const address = typeof url === 'string' && url.length <= MAX_URL ? URL.parse(url, widget.doc.url) : null;
     if (!address) throw new Error('Invalid address');
