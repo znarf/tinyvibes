@@ -3,7 +3,7 @@
   <head>
     <script src="https://startside.app/swa/1.0/runtime.js"></script>
     <title>RSS Reader</title>
-    <meta name="description" content="The headlines of an RSS or Atom feed, unread ones in bold, read ones in grey." />
+    <meta name="description" content="The headlines of an RSS or Atom feed, unread ones in black, read ones in grey." />
     <meta name="version" content="1.1" />
     <meta name="apiVersion" content="1.0" />
     <meta name="autoRefresh" content="20" />
@@ -11,7 +11,7 @@
 
     <!--
       A feed: its name as the title, its headlines as links with a small blue arrow, long ones wrapping, unread ones
-      in bold and read ones in grey, the unread count after the title (the host's: a click on it reads them all), a
+      black and read ones grey, the unread count after the title (the host's: a click on it reads them all), a
       refresh every 20 minutes. A headline under the pointer, or with the focus, shows the item's first lines in a pale
       yellow box. A click opens the item on its site. "Show more details" gives each item its picture and its first
       lines. The corner grip sets how many items show. Added from "Add my feed", which gives its `feed`.
@@ -35,12 +35,10 @@
       }
       .rss a {
         color: #000;
-        font-weight: bold;
         text-decoration: none;
       }
       .rss .uwa-read a {
         color: #888;
-        font-weight: normal;
       }
       .rss a:hover {
         color: #f60;
