@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <script src="https://startside.app/swa/1.0/runtime.js"></script>
+    <title>Digg</title>
+    <meta name="author" content="tinyvibes" />
+    <meta name="description" content="Today’s digg.com stories, each with its count of diggs." />
+    <meta name="maximizeWidth" content="640" />
+    <meta name="version" content="1.14" />
+    <meta name="apiVersion" content="1.0" />
+    <meta name="autoRefresh" content="10" />
+    <meta name="debugMode" content="false" />
+    <meta name="background" content="#ffffff" />
+    <meta name="chromeColor" content="#356aa0" />
+    <!-- Its white page drawn to the widget's edges, its own padding inside (SWA 7.3.2). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+
+    <link rel="icon" href="img/digg.svg" />
+
+    <style>
+      /* The stories, in black on white. */
+      .dg {
+        font: 12px/1.3 var(--font-body, Arial, Helvetica, sans-serif);
+        color: #000;
+        background: #fff;
+        padding: 6px 8px 4px 10px;
+      }
+      .dg [hidden],
+      .dg-wait[hidden] {
+        display: none !important;
+      }
+      .dg .dg-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .dg .dg-story {
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
+        padding: 0 0 12px;
+      }
+
+      /* The yellow badge: its count, then "diggs". */
+      .dg .dg-badge {
+        flex: none;
+        box-sizing: border-box;
+        width: 34px;
+        height: 42px;
+        padding-top: 5px;
+        text-align: center;
+        background: linear-gradient(#f8e156, #f6e266 70%, #f8e785);
+        border: 1px solid #e3dba8;
+        box-shadow:
+          inset 1px 0 #fbf3bf,
+          0 1px #d7d0a5;
+      }
+      /* A host that draws widgets in its own colors (html.uwa-neutral): the yellow box goes plain, an outline in the
+         page's colors under the page's text color. */
+      html.uwa-neutral .dg .dg-badge {
+        background-image: none;
+      }
+      .dg .dg-count {
+        display: block;
+        font: bold 13px/15px var(--font-body, Arial, Helvetica, sans-serif);
+        color: #000;
+        letter-spacing: -0.02em;
+      }
+      .dg .dg-diggs {
+        display: block;
+        font: 11px/13px var(--font-body, Arial, Helvetica, sans-serif);
+        color: #555;
+      }
+
+      .dg .dg-text {
+        min-width: 0;
+      }
+      .dg a.dg-title {
+        display: block;
+        font: bold 13px/16px var(--font-body, Arial, Helvetica, sans-serif);
+        color: #0066cc;
+        text-decoration: none;
+        margin-bottom: 1px;
+      }
+      .dg a.dg-title:hover {
+        text-decoration: underline;
+      }
+      .dg a:focus-visible,
+      .dg button:focus-visible {
+        outline: 2px solid #356aa0;
+        outline-offset: 1px;
+      }
+      /* A story already opened (widget.readItems): the visited grey. */
+      .dg .uwa-read a.dg-title {
+        color: #6e6e6e;
+      }
+      .dg .dg-desc {
+        margin: 0;
+      }
+
+      /* "next ➜" at the bottom right, and "previous" once past the first page: buttons (they change the page shown),
+         drawn as links. */
+      .dg .dg-pager {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0 0 4px;
+        font: 11px var(--font-body, Arial, Helvetica, sans-serif);
+      }
+      .dg .dg-pager button {
+        font: inherit;
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        color: #333;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .dg .dg-pager button:hover {
+        text-decoration: underline;
+      }
+      .dg .dg-pager .dg-next {
+        margin-left: auto;
+      }
+      .dg .dg-arrow {
+        display: inline-block;
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 40% 35%, #3a9ae0, #1a74c9 55%, #0a4fb0);
+        color: #fff;
+        font: bold 9px/13px var(--font-body, Arial, sans-serif);
+        text-align: center;
+      }
+      .dg .dg-back .dg-arrow {
+        transform: scaleX(-1);
+      }
+      .dg .dg-empty,
+      .dg .dg-error {
+        font: 11px var(--font-body, Verdana, Geneva, sans-serif);
+        color: #666;
+        margin: 2px 0 8px;
+      }
+      /* While it loads: the page's own indicator, drawn by the widget. */
+      .dg-wait {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 8px;
+        color: #666;
+      }
+      .dg-spin {
+        position: relative;
+        width: 16px;
+        height: 16px;
+      }
+      .dg-spin i {
+        position: absolute;
+        left: 7px;
+        top: 0;
+        width: 2px;
+        height: 5px;
+        border-radius: 1px;
+        background: #666;
+        transform-origin: 1px 8px;
+        animation: dg-spin 0.8s steps(1) infinite;
+      }
+      .dg-spin i:nth-child(1) {
+        animation-delay: -0.8s;
+      }
+      .dg-spin i:nth-child(2) {
+        transform: rotate(45deg);
+        animation-delay: -0.7s;
+      }
+      .dg-spin i:nth-child(3) {
+        transform: rotate(90deg);
+        animation-delay: -0.6s;
+      }
+      .dg-spin i:nth-child(4) {
+        transform: rotate(135deg);
+        animation-delay: -0.5s;
+      }
+      .dg-spin i:nth-child(5) {
+        transform: rotate(180deg);
+        animation-delay: -0.4s;
+      }
+      .dg-spin i:nth-child(6) {
+        transform: rotate(225deg);
+        animation-delay: -0.3s;
+      }
+      .dg-spin i:nth-child(7) {
+        transform: rotate(270deg);
+        animation-delay: -0.2s;
+      }
+      .dg-spin i:nth-child(8) {
+        transform: rotate(315deg);
+        animation-delay: -0.1s;
+      }
+      @keyframes dg-spin {
+        0% {
+          opacity: 1;
+        }
+        12.5% {
+          opacity: 0.8;
+        }
+        25% {
+          opacity: 0.6;
+        }
+        37.5% {
+          opacity: 0.45;
+        }
+        50% {
+          opacity: 0.3;
+        }
+        62.5%,
+        100% {
+          opacity: 0.15;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .dg-spin i {
+          animation: none;
+          opacity: 0.6;
+        }
+      }
+      .dg-vh {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      /* Read and unread at a glance: unread titles in bold,
+         read ones in normal weight as well as grey. `html` outweighs the title's own rules. */
+      html .dg .uwa-read a.dg-title {
+        font-weight: normal;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="preferences" hidden>
+      <label
+        >Category
+        <select name="category">
+          <option value="all" selected>all</option>
+          <option value="tech">Technology</option>
+          <option value="gaming">Gaming</option>
+          <option value="entertainment">Entertainment</option>
+          <option value="world-business">World &amp; Business</option>
+          <option value="science">Science</option>
+          <option value="sports">Sports</option>
+          <option value="ai">AI</option>
+        </select>
+      </label>
+      <label
+        >Minimum diggs
+        <select name="minDiggs" data-hint="Only stories with at least this many">
+          <option value="0" selected>0</option>
+          <option value="10">10</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+          <option value="200">200</option>
+        </select>
+      </label>
+      <label>Items <input type="range" name="limit" min="1" max="20" step="1" value="5" /></label>
+      <label><input type="checkbox" name="paged" data-hint="Previous and next links under the list" /> Show page links</label>
+    </form>
+    <div class="dg-wait">
+      <span class="dg-spin" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Loading…
+    </div>
+    <div class="dg" hidden>
+      <p class="dg-error" role="alert" hidden>Could not read the stories on digg.com.</p>
+      <p class="dg-empty" hidden></p>
+      <ul class="dg-list"></ul>
+      <div class="dg-pager" hidden>
+        <button type="button" class="dg-back"><span class="dg-arrow" aria-hidden="true">➜</span><span>previous</span></button>
+        <button type="button" class="dg-next"><span>next</span><span class="dg-arrow" aria-hidden="true">➜</span></button>
+      </div>
+      <template>
+        <li class="dg-story">
+          <div class="dg-badge"><span class="dg-count"></span><span class="dg-diggs"></span></div>
+          <div class="dg-text">
+            <a class="dg-title ext-link" target="_blank" rel="noopener"></a>
+            <p class="dg-desc"></p>
+          </div>
+        </li>
+      </template>
+    </div>
+    <p class="dg-vh" role="status"></p>
+    <script>
+      /*
+        Digg: the stories of digg.com's home page or of a topic page, each with its yellow count of diggs, its title
+        and its description. digg.com has no feed: its page is read through the host (widget.fetch) and its own list
+        ("Trending") taken from the data the page is rendered from. A category's stories are kept as a JSON Feed
+        ("digg:<category>": url the story's page on digg.com, summary its description), so they are drawn at once
+        and asked again only once 5 minutes old; a refresh always asks. The corner grip sets how many stories show,
+        up to the page's 20; "previous" and "next" are an option, buttons drawn as links. Unread titles are bold,
+        read ones grey. Links open in a new tab.
+      */
+      const Digg = {
+        site: 'https://digg.com/',
+        FRESH: 5 * 60 * 1000, // a kept feed under 5 minutes old is drawn with no request, as kept content was
+        // The feed drawn (a JSON Feed).
+        feed: null,
+        page: 0,
+        loaded: null,
+        drawn: null, // the category whose stories are drawn
+        stories: [], // the stories that pass the minimum, for the grip
+        start: 0, // the first one drawn
+        shown: new Set(), // the feed's stories last drawn (all of them, not only those shown): a refresh announces only what's new to it, not
+        // what a larger count, a lower minimum or the grip reveals
+
+        // Saved values outlive the code: read defensively (SWA 7.8).
+        category() {
+          const c = String(widget.settings.get('category'));
+          return /^(tech|gaming|entertainment|world-business|science|sports|ai)$/.test(c) ? c : 'all';
+        },
+        min() {
+          const n = parseInt(String(widget.settings.get('minDiggs')), 10);
+          return n > 0 ? n : 0;
+        },
+        limit() {
+          const n = Math.round(Number(widget.settings.get('limit')));
+          return n >= 1 ? Math.min(n, 20) : 5;
+        },
+
+        LABELS: {
+          tech: 'Technology',
+          gaming: 'Gaming',
+          entertainment: 'Entertainment',
+          'world-business': 'World & Business',
+          science: 'Science',
+          sports: 'Sports',
+          ai: 'AI',
+        },
+
+        pageUrl() {
+          return Digg.site + (Digg.category() === 'all' ? '' : Digg.category());
+        },
+
+        // The page's React Server Components payload: strings pushed to self.__next_f.
+        payload(html) {
+          let out = '';
+          const re = /self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g;
+          let m;
+          while ((m = re.exec(html))) {
+            try {
+              out += JSON.parse('"' + m[1] + '"');
+            } catch {
+              // a piece that isn't a JSON string: skipped
+            }
+          }
+          return out;
+        },
+
+        // The JSON object starting at `start`, found by matching braces outside strings.
+        objectAt(s, start) {
+          let depth = 0;
+          let inString = false;
+          for (let i = start; i < s.length; i++) {
+            const c = s.charAt(i);
+            if (inString) {
+              if (c === '\\') i++;
+              else if (c === '"') inString = false;
+            } else if (c === '"') inString = true;
+            else if (c === '{') depth++;
+            else if (c === '}' && --depth === 0) return s.slice(start, i + 1);
+          }
+          return null;
+        },
+
+        // Each story ("cluster") is an object starting with its authors and holding its diggScore:
+        // a JSON Feed item, its page on digg.com as url. The page's list is `initialPage.posts`, the
+        // "Trending" column; before it, since late September 2026, `feedGroups` hold stories grouped
+        // by theme (an event's, a company's), which the widget showed as its first twenty: all about
+        // OpenAI and Codex on DevDay's week. Read from the list on, or all of it when there's none.
+        parse(html) {
+          const text = Digg.payload(html || '');
+          const seen = new Set();
+          const stories = [];
+          const re = /\{"authors":\[/g;
+          // "initialPage":{"posts":[ on the home page, {"nextCursor":…,"posts":[ on a topic's.
+          const list = text.indexOf('"initialPage":{');
+          if (list >= 0) re.lastIndex = list;
+          let m;
+          while ((m = re.exec(text))) {
+            let story;
+            try {
+              story = JSON.parse(Digg.objectAt(text, m.index));
+            } catch {
+              continue;
+            }
+            if (!story || story.diggScore == null || !story.clusterUrlId || !story.summary || seen.has(story.clusterUrlId)) continue;
+            seen.add(story.clusterUrlId);
+            stories.push({
+              id: String(story.clusterUrlId),
+              url: Digg.site + encodeURIComponent(story.topicSlug || 'story') + '/' + encodeURIComponent(story.clusterUrlId),
+              title: String(story.summary.title || ''),
+              summary: String(story.summary.description || '') || undefined,
+              _myvibes: { score: Number(story.diggScore) || 0 },
+              _digg: { topic: story.topicSlug || null },
+            });
+          }
+          return stories;
+        },
+
+        diggs(item) {
+          return Number(item && item._myvibes && item._myvibes.score) || 0;
+        },
+
+        story(item) {
+          const diggs = Digg.diggs(item);
+          const li = widget.body.querySelector('.dg template').content.firstElementChild.cloneNode(true);
+          li.querySelector('.dg-count').textContent = String(diggs);
+          li.querySelector('.dg-diggs').textContent = diggs === 1 ? 'digg' : 'diggs';
+          const a = li.querySelector('.dg-title');
+          a.href = item.external_url || item.url;
+          a.textContent = item.title || '';
+          const desc = li.querySelector('.dg-desc');
+          if (item.summary) desc.textContent = item.summary;
+          else desc.remove();
+          return li;
+        },
+
+        valid(item) {
+          return item && typeof item === 'object' && typeof item.url === 'string' && /^https:\/\//.test(item.external_url || item.url);
+        },
+
+        display(announce) {
+          const root = widget.body.querySelector('.dg');
+          const list = root.querySelector('.dg-list');
+          const min = Digg.min();
+          const limit = Digg.limit();
+          const stories = ((Digg.feed && Digg.feed.items) || []).filter((item) => Digg.valid(item) && Digg.diggs(item) >= min);
+          const pages = Math.max(1, Math.ceil(stories.length / limit));
+          // Previous / next pages are an option, off by default, as in the other news widgets.
+          const paged = widget.settings.get('paged') === true;
+          Digg.page = paged ? Math.min(Digg.page, pages - 1) : 0;
+          const start = Digg.page * limit;
+          Digg.stories = stories;
+          Digg.start = start;
+
+          const items = stories.slice(start, start + limit);
+          const empty = root.querySelector('.dg-empty');
+          empty.textContent = 'No stories with at least ' + min + ' diggs right now.';
+          empty.hidden = stories.length > 0;
+          root.querySelector('.dg-error').hidden = true;
+          list.replaceChildren(...items.map(Digg.story));
+          list.hidden = !stories.length;
+
+          const pager = root.querySelector('.dg-pager');
+          pager.hidden = !(paged && pages > 1);
+          pager.querySelector('.dg-back').hidden = !(Digg.page > 0);
+          pager.querySelector('.dg-next').hidden = !(Digg.page + 1 < pages);
+          // The button pressed gone (the first page, the last): the focus moves to the other one, never lost.
+          const active = document.activeElement;
+          if (active && pager.contains(active) && (active.hidden || pager.hidden)) {
+            const other = pager.querySelector('button:not([hidden])');
+            if (other && !pager.hidden) other.focus();
+          }
+
+          // The title links to the site, and names the category followed, a link to its page.
+          const c = Digg.category();
+          widget.setTitle(
+            '<a href="' +
+              Digg.site +
+              '">Digg</a>' +
+              (c === 'all' ? '' : ' / <a href="' + Digg.pageUrl() + '">' + Digg.LABELS[c].replace('&', '&amp;') + '</a>'),
+          );
+          widget.body.querySelector('.dg-wait').hidden = true;
+          root.hidden = false;
+
+          const fresh = items.filter((item) => !Digg.shown.has(item.id));
+          if (announce && Digg.shown.size && fresh.length) {
+            widget.body.querySelector('.dg-vh').textContent = fresh.length === 1 ? '1 new story: ' + fresh[0].title : fresh.length + ' new stories';
+          }
+          Digg.shown = new Set(((Digg.feed && Digg.feed.items) || []).map((item) => item.id));
+        },
+
+        go(page) {
+          Digg.page = page;
+          Digg.display(false);
+        },
+
+        failed() {
+          // What's drawn stays (a refresh that failed); else the failure.
+          if (Digg.drawn === Digg.category()) return;
+          widget.body.querySelector('.dg-wait').hidden = true;
+          const root = widget.body.querySelector('.dg');
+          root.hidden = false;
+          root.querySelector('.dg-error').hidden = false;
+          root.querySelector('.dg-empty').hidden = true;
+          root.querySelector('.dg-list').replaceChildren();
+          root.querySelector('.dg-pager').hidden = true;
+        },
+
+        // digg.com's page (some 600 KB) read into a JSON Feed.
+        fetch(signal) {
+          const category = Digg.category();
+          return widget
+            .fetch(Digg.pageUrl(), { signal })
+            .then((res) => (res.ok ? res.text() : ''))
+            .then((html) => {
+              const items = Digg.parse(html);
+              return items.length ? { title: 'Digg' + (category === 'all' ? '' : ' / ' + Digg.LABELS[category]), home_page_url: Digg.pageUrl(), items } : null;
+            });
+        },
+
+        draw(feed, announce) {
+          Digg.feed = feed;
+          Digg.drawn = Digg.category();
+          Digg.display(announce);
+        },
+
+        // Kept in the widget's memory as kept content was: back on its tab, drawn at once with no download within 5
+        // minutes, fetched again behind it after; refreshes always fetch.
+        load(event, fresh, announce) {
+          const category = Digg.category();
+          const source = 'digg:' + category;
+          if (Digg.loaded !== category) Digg.page = 0;
+          Digg.loaded = category;
+          const kept = fresh ? Promise.resolve(null) : widget.storage.memory.get('digg-kept').catch(() => null);
+          return kept
+            .then((k) => {
+              if (
+                k &&
+                typeof k === 'object' &&
+                k.source === source &&
+                typeof k.at === 'number' &&
+                k.feed &&
+                Array.isArray(k.feed.items) &&
+                k.feed.items.length
+              ) {
+                Digg.draw(k.feed, false);
+                if (Date.now() - k.at < Digg.FRESH) return;
+              }
+              return Digg.fetch(event.signal).then((feed) => {
+                if (event.signal && event.signal.aborted) return;
+                if (!feed) return Digg.failed();
+                widget.storage.memory.set('digg-kept', { source, at: Date.now(), feed }).catch(() => {});
+                Digg.draw(feed, announce);
+              });
+            })
+            .catch((error) => {
+              if (error && error.name === 'AbortError') return;
+              widget.log('digg: load failed', error);
+              Digg.failed();
+            });
+        },
+      };
+
+      // Placed, back on its tab, or after a reload: what it kept first.
+      widget.addEventListener('load', (event) => {
+        const root = widget.body.querySelector('.dg');
+        const list = root.querySelector('.dg-list');
+        root.querySelector('.dg-back').addEventListener('click', () => Digg.go(Digg.page - 1));
+        root.querySelector('.dg-next').addEventListener('click', () => Digg.go(Digg.page + 1));
+        // Read and unread, as the other content widgets (keyed by each story's link).
+        widget.readItems(list, '.dg-story');
+        // The corner grip: drag for more stories or fewer, up to the page's 20.
+        widget.countGrip(root, '.dg-story', {
+          setting: 'limit',
+          onStart: () => list.append(...Digg.stories.slice(Digg.start + list.children.length).map(Digg.story)),
+          onDone: (n) => {
+            while (list.children.length > n) list.lastElementChild.remove();
+            widget.settings.set('limit', n);
+          },
+        });
+        // Nothing announced as it first draws (SWA 14).
+        event.waitUntil(Digg.load(event, false, false));
+      });
+
+      // Auto refresh, the refresh button and saved preferences all come here: keep the page
+      // you're on, unless it's now another category.
+      widget.addEventListener('refresh', (event) => event.waitUntil(Digg.load(event, true, true)));
+      // Another category is another list: what it brings isn't new.
+      widget.addEventListener('settingschange', (e) => {
+        if (((e.detail && e.detail.names) || []).includes('category')) Digg.shown = new Set();
+      });
+    </script>
+  </body>
+</html>
