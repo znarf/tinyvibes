@@ -30,8 +30,8 @@ const button = (className, label, ...children) =>
 const picture = (src) => element('img', { src, alt: '', draggable: 'false' });
 
 /**
- * `page` is `{ store, mayAct(frame), remove(widget), next(card, key) }`; `next` gives the title of the module an
- * arrow key leads to.
+ * `page` is `{ store, mayAct(frame), close(widget), next(card, key) }`; `next` gives the title of the module an
+ * arrow key leads to, `close` asks before removing it.
  */
 export function createWidget({ id, source, collapsed }, page) {
   const { store } = page;
@@ -42,7 +42,9 @@ export function createWidget({ id, source, collapsed }, page) {
     role: 'button',
     'aria-describedby': 'move-help',
   });
-  const count = element('span', { class: 'count' });
+  // Its unread count, in red after its title: a click marks its items read.
+  const count = button('count', 'Mark all as read');
+  count.hidden = true;
   const toggle = button('toggle', 'Collapse', picture('/img/collapse.svg'));
   const refreshButton = button('refresh', 'Refresh', picture('/img/refresh.svg'));
   const editButton = button('edit', 'Edit', 'Edit');
@@ -53,7 +55,8 @@ export function createWidget({ id, source, collapsed }, page) {
     { class: 'widget-bar' },
     toggle,
     icon,
-    element('h2', {}, heading, count),
+    element('h2', {}, heading),
+    count,
     refreshButton,
     editButton,
     closeButton,
@@ -81,7 +84,8 @@ export function createWidget({ id, source, collapsed }, page) {
     refresh();
   });
   editButton.addEventListener('click', () => (settings.hidden ? openSettings() : closeSettings()));
-  closeButton.addEventListener('click', () => page.remove(widget));
+  closeButton.addEventListener('click', () => page.close(widget));
+  count.addEventListener('click', () => post({ type: 'readAll', read: true }));
   settings.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeSettings();
   });
@@ -168,6 +172,8 @@ export function createWidget({ id, source, collapsed }, page) {
 
   function setCount(unread) {
     count.textContent = unread > 0 ? `(${unread})` : '';
+    count.hidden = !(unread > 0);
+    count.setAttribute('aria-label', `${unread} unread in ${heading.textContent}: mark all as read`);
   }
 
   /** Stops the frame; the box keeps its height. */

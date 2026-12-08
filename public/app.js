@@ -19,10 +19,20 @@ const store = createStore(storage());
 const widgets = new Map();
 const $ = (selector) => document.querySelector(selector);
 
+const question = $('#confirm');
+
 const page = {
   store,
   mayAct,
   next: (card, key) => columns.next(card, key),
+  /** Asks before a module goes, as it takes what it holds with it; the answer that keeps it has the focus. */
+  close(widget) {
+    question.querySelector('h2').textContent = `Close ${widget.heading.textContent}?`;
+    question.returnValue = 'cancel';
+    question.addEventListener('close', () => question.returnValue === 'ok' && page.remove(widget), { once: true });
+    question.showModal();
+    question.querySelector('[value="cancel"]').focus();
+  },
   remove(widget) {
     const cards = [...document.querySelectorAll('.widget')];
     const next = cards[cards.indexOf(widget.card) + 1] ?? cards[cards.indexOf(widget.card) - 1];
