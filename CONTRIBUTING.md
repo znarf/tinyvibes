@@ -2,7 +2,8 @@
 
 ## Commits
 
-Commit messages and pull request titles follow
+A pull request is squashed as it merges: its title becomes the subject of the one commit that lands on `main`, so the
+title is what matters most. Titles, and commit messages, follow
 [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/):
 
 ```
