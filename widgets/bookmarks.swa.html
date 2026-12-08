@@ -250,11 +250,14 @@
           return Bookmarks.tags(links).find((name) => Bookmarks.same(name, tag)) ?? '';
         },
 
-        /** An address typed without its scheme is https's; only the web's are kept. */
+        /**
+         * An address typed without its scheme is https's; only the web's are kept. A name with a space in it isn't a
+         * site's: Chrome reads "my site" as the host my%20site.
+         */
         address(text) {
           const typed = text.trim();
           const url = URL.parse(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
-          return typed && url && /^https?:$/.test(url.protocol) ? url.href : null;
+          return typed && url && /^https?:$/.test(url.protocol) && !url.hostname.includes('%') ? url.href : null;
         },
         /** What a form holds, as a link; with an address that isn't the web's, nothing, and the focus on it. */
         read(form) {

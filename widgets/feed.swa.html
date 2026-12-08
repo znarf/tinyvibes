@@ -182,7 +182,10 @@
             Rss.draw();
           } catch (error) {
             if (error.name === 'AbortError') return;
-            if (address !== Rss.address) Rss.el('ul').replaceChildren();
+            if (address !== Rss.address) {
+              Rss.hideTip();
+              Rss.el('ul').replaceChildren();
+            }
             if (!Rss.el('li')) Rss.say('looks like this feed is not valid or currently not responding', true);
           }
         },
