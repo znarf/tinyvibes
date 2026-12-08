@@ -3,17 +3,26 @@
   <head>
     <script src="https://startside.app/swa/1.0/runtime.js"></script>
     <title>RSS Reader</title>
-    <meta name="description" content="The headlines of an RSS or Atom feed, unread ones in black, read ones in grey." />
+    <meta name="description" content="The headlines of an RSS or Atom feed, unread ones in bold, read ones in grey." />
+    <meta name="version" content="1.1" />
     <meta name="apiVersion" content="1.0" />
     <meta name="autoRefresh" content="20" />
     <link rel="icon" href="img/feed.svg" />
 
     <!--
-      A feed: the feed's name as the title, its headlines as
-      links with a small blue arrow, long ones wrapping, unread ones black and read ones grey, a refresh every 20 minutes. Added from
-      "Add my feed", which gives its `feed`.
+      A feed: its name as the title, its headlines as links with a small blue arrow, long ones wrapping, unread ones
+      in bold and read ones in grey, the unread count after the title (the host's: a click on it reads them all), a
+      refresh every 20 minutes. A headline under the pointer, or with the focus, shows the item's first lines in a pale
+      yellow box. A click opens the item on its site. "Show more details" gives each item its picture and its first
+      lines. The corner grip sets how many items show. Added from "Add my feed", which gives its `feed`.
     -->
     <style>
+      .rss {
+        position: relative;
+      }
+      .rss [hidden] {
+        display: none !important;
+      }
       .rss ul {
         margin: 0;
         padding: 0;
@@ -26,16 +35,65 @@
       }
       .rss a {
         color: #000;
+        font-weight: bold;
         text-decoration: none;
       }
       .rss .uwa-read a {
         color: #888;
+        font-weight: normal;
       }
       .rss a:hover {
         color: #f60;
+        text-decoration: underline;
       }
       .rss .ext-link::after {
         content: none;
+      }
+      /* "Show more details": the item's picture, its headline in orange and its first lines, a row in two grey. */
+      .rss .rich li {
+        display: flow-root;
+        padding: 5px 4px;
+        line-height: 1.3em;
+        background: none;
+      }
+      .rss .rich li:nth-child(even) {
+        background: rgb(0 0 0 / 0.04);
+      }
+      .rss .rich img {
+        float: left;
+        width: 60px;
+        height: 45px;
+        margin: 1px 7px 2px 0;
+        border-radius: 4px;
+        object-fit: cover;
+      }
+      .rss .rich a {
+        color: #b25000;
+      }
+      .rss .rich .uwa-read a {
+        color: #888;
+      }
+      .rss .rich p {
+        margin: 2px 0 0;
+        color: #444;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        overflow: hidden;
+      }
+      /* The item's first lines, under its headline. */
+      .rss .tip {
+        position: absolute;
+        z-index: 1;
+        left: 10px;
+        max-width: calc(100% - 24px);
+        margin: 0;
+        padding: 2px 4px 3px;
+        font: 11px/1.3 Tahoma, Verdana, Geneva, sans-serif;
+        color: #000;
+        background: #ffffe7;
+        border: 1px solid #313131;
+        pointer-events: none;
       }
       .rss .state {
         margin: 0;
@@ -47,57 +105,166 @@
   </head>
   <body>
     <form id="preferences" hidden>
+      <label>Title <input type="text" name="title" value="" data-hint="Empty: the feed's own" /></label>
+      <label
+        >Color
+        <select name="color">
+          <option value="#ffffff" selected>White</option>
+          <option value="#ffffe0">Yellow</option>
+          <option value="#eeffe0">Green</option>
+          <option value="#ffe0e1">Pink</option>
+          <option value="#e0e0ff">Blue</option>
+          <option value="#fee8bd">Orange</option>
+        </select></label
+      >
       <label>Feed <input type="url" name="feed" value="https://boingboing.net/feed" /></label>
       <label>Nb Items <input type="number" name="count" min="1" max="30" value="8" /></label>
-      <label>Title <input type="text" name="title" value="" data-hint="Empty: the feed's own" /></label>
+      <label><input type="checkbox" name="details" /> Show more details</label>
     </form>
     <div class="rss">
       <p class="state">Loading ...</p>
       <ul></ul>
+      <p class="tip" role="tooltip" id="rss-tip" hidden></p>
     </div>
     <script>
       const Rss = {
+        feed: null, // the feed drawn
+        address: '', // its address
+        all: false, // every item drawn, while the corner grip is dragged
+        el: (selector) => widget.body.querySelector(selector),
+        count: () => Math.min(Math.max(Math.round(Number(widget.settings.get('count'))) || 8, 1), 30),
         say(text) {
-          const state = widget.body.querySelector('.state');
+          const state = Rss.el('.state');
           state.textContent = text;
           state.className = text.startsWith('looks') ? 'state failed' : 'state';
           state.hidden = !text;
         },
-        draw(feed) {
+        /** An item's first lines, cut at a word. */
+        lines(item, most) {
+          const text = String(item.summary ?? '').trim();
+          return text.length > most ? `${text.slice(0, most).replace(/\s+\S*$/, '')}…` : text;
+        },
+        row(item, rich) {
+          const a = document.createElement('a');
+          a.className = 'ext-link';
+          a.href = item.url;
+          a.textContent = item.title || item.url; // text, never markup
+          const li = document.createElement('li');
+          if (rich && typeof item.image === 'string' && /^https:/.test(item.image)) {
+            const img = document.createElement('img');
+            Object.assign(img, { src: item.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+            img.addEventListener('error', () => img.remove());
+            li.append(img);
+          }
+          li.append(a);
+          if (rich && item.summary) {
+            const p = document.createElement('p');
+            p.textContent = Rss.lines(item, 300);
+            li.append(p);
+          }
+          return li;
+        },
+        /** The feed's items with an address. */
+        items: () => (Rss.feed?.items ?? []).filter((item) => typeof item?.url === 'string'),
+        draw() {
+          const feed = Rss.feed;
+          document.documentElement.style.background = String(widget.settings.get('color') || '#ffffff');
+          if (!feed) return;
           widget.setTitle(String(widget.settings.get('title') || feed.title || 'RSS Reader'));
-          const items = feed.items.slice(0, Number(widget.settings.get('count')) || 8);
-          widget.body.querySelector('ul').replaceChildren(
-            ...items.map((item) => {
-              const a = document.createElement('a');
-              a.className = 'ext-link';
-              a.href = item.url;
-              a.textContent = item.title || item.url; // text, never markup
-              if (item.summary) a.title = item.summary.slice(0, 300);
-              const li = document.createElement('li');
-              li.append(a);
-              return li;
-            }),
-          );
+          const rich = String(widget.settings.get('details')) === 'true';
+          const items = Rss.items().slice(0, Rss.all ? 30 : Rss.count());
+          Rss.hideTip();
+          const list = Rss.el('ul');
+          list.className = rich ? 'rich' : '';
+          list.replaceChildren(...items.map((item) => Rss.row(item, rich)));
           Rss.say(items.length ? '' : 'No headlines in this feed.');
         },
         load(event, fresh) {
-          return widget.fetchFeed(String(widget.settings.get('feed')), { signal: event.signal, fresh }).then(Rss.draw, (error) => {
-            if (error.name !== 'AbortError' && !widget.body.querySelector('li')) {
-              Rss.say('looks like this feed is not valid or currently not responding');
-            }
-          });
+          const address = String(widget.settings.get('feed'));
+          return widget.fetchFeed(address, { signal: event.signal, fresh }).then(
+            (feed) => {
+              Rss.feed = feed && Array.isArray(feed.items) ? feed : { items: [] };
+              Rss.address = address;
+              Rss.draw();
+            },
+            (error) => {
+              if (error.name === 'AbortError') return;
+              if (address !== Rss.address) Rss.el('ul').replaceChildren();
+              if (!Rss.el('li')) Rss.say('looks like this feed is not valid or currently not responding');
+            },
+          );
+        },
+        timer: 0,
+        hideTip() {
+          clearTimeout(Rss.timer);
+          const tip = Rss.el('.tip');
+          if (tip.hidden) return;
+          tip.hidden = true;
+          Rss.el('[aria-describedby="rss-tip"]')?.removeAttribute('aria-describedby');
+        },
+        /** The pale yellow box under a headline (over it, where it would pass the widget's bottom). */
+        showTip(a) {
+          const li = a.closest('li');
+          const item = Rss.items()[[...li.parentNode.children].indexOf(li)];
+          const text = item && Rss.lines(item, 220);
+          if (!text || Rss.el('ul').className === 'rich') return;
+          const tip = Rss.el('.tip');
+          tip.textContent = text;
+          tip.hidden = false;
+          const under = li.offsetTop + li.offsetHeight + 1;
+          const fits = under + tip.offsetHeight <= Rss.el('.rss').offsetHeight;
+          tip.style.top = `${fits || li.offsetTop < tip.offsetHeight + 1 ? under : li.offsetTop - tip.offsetHeight - 1}px`;
+          a.setAttribute('aria-describedby', 'rss-tip');
         },
       };
       widget.addEventListener('load', (event) => {
-        const list = widget.body.querySelector('ul');
+        const list = Rss.el('ul');
         list.addEventListener('click', (e) => {
           const a = e.target.closest('a');
-          if (a) (e.preventDefault(), widget.openURL(a.href));
+          Rss.hideTip();
+          // A plain click only: with a modifier it is the browser's (a new tab, a window).
+          if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          widget.openURL(a.href);
+        });
+        for (const [type, delay] of [
+          ['mouseover', 400],
+          ['focusin', 0],
+        ]) {
+          list.addEventListener(type, (e) => {
+            const a = e.target.closest('a');
+            if (!a) return;
+            clearTimeout(Rss.timer);
+            Rss.timer = setTimeout(() => Rss.showTip(a), delay);
+          });
+        }
+        list.addEventListener('mouseout', Rss.hideTip);
+        list.addEventListener('focusout', Rss.hideTip);
+        list.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !Rss.el('.tip').hidden) (e.stopPropagation(), Rss.hideTip());
         });
         widget.readItems(list, 'li');
+        widget.countGrip(Rss.el('.rss'), 'li', {
+          setting: 'count',
+          onStart: () => {
+            Rss.all = true;
+            Rss.draw();
+          },
+          onDone: (n) => {
+            Rss.all = false;
+            widget.settings.set('count', Math.min(Math.max(Math.round(Number(n)) || 1, 1), 30));
+            Rss.draw();
+          },
+        });
         event.waitUntil(Rss.load(event, false));
       });
       widget.addEventListener('refresh', (event) => event.waitUntil(Rss.load(event, true)));
+      // Another feed is asked for; the other settings draw the one there again.
+      widget.addEventListener('settingschange', (event) => {
+        event.preventDefault();
+        if (String(widget.settings.get('feed')) !== Rss.address) Rss.load({}, false);
+        else Rss.draw();
+      });
     </script>
   </body>
 </html>
