@@ -20,8 +20,8 @@ npm run lint           # npm run format to fix its formatting part
 A new page starts with Web Search, Weather, a Webnote, a few feeds, Flickr and a To Do List. "Add content", top left,
 opens the panel: "Add my feed" takes a feed's address or an OPML file, and below it are the other modules. A module is
 moved by its title bar (or with the arrow keys, its title focused). Its title bar shows, under the pointer, a refresh,
-Edit and a close; the arrow on its left collapses it, showing its unread count in red. The page title, in green, is
-typed in place.
+Edit and a close, which asks first; the arrow on its left collapses it. Its unread count follows its title, in red: a
+click on it marks its items read. The page title, in green, is typed in place.
 
 ## The modules
 
@@ -34,8 +34,10 @@ typed in place.
 | `weather.swa.html`   | Weather: an Open-Meteo forecast, with tinyvibes' icons (`img/weather/`)  |
 | `webnote.swa.html`   | Webnote: a note with a title and a paper color                           |
 | `flickr.swa.html`    | Flickr photos, from a feed or a tag                                      |
-| `todolist.swa.html`  | To Do List: tasks ticked stay struck through for a day                   |
-| `bookmarks.swa.html` | Bookmarks, by tag                                                        |
+| `todolist.swa.html`  | To Do List: tasks renamed, dragged into order, struck through for a day  |
+| `bookmarks.swa.html` | Bookmarks, by tag; a browser's bookmarks file imported                   |
+| `digg.swa.html`      | Digg: today's digg.com stories, with their counts of diggs               |
+| `webcal.swa.html`    | Webcal: the upcoming events of an iCal calendar, or its week or month    |
 
 Any other SWA or RWA file put in the folder is listed in the panel too, and a module reloads as its file is saved. A
 file from elsewhere is added with "Open a widget file…", at the bottom of the panel: it is kept in the browser, listed

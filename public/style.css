@@ -308,7 +308,7 @@ main {
   margin-right: 3px;
 }
 .widget-bar h2 {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -319,12 +319,18 @@ main {
 .widget-bar .title {
   cursor: move;
 }
+/* The unread count, in red after the title: clicked, its items are read. */
 .widget-bar .count {
-  margin-left: 4px;
+  margin: 0 auto 0 4px;
+  font: bold 11px var(--font-body);
+  line-height: normal;
   color: #c00;
 }
-.widget:not(.collapsed) .count {
-  display: none;
+.widget-bar .count:hover {
+  text-decoration: underline;
+}
+.widget-bar h2:has(+ .count[hidden]) {
+  flex-grow: 1;
 }
 .widget-bar .edit {
   padding: 0 5px;
@@ -438,8 +444,8 @@ main {
   color: var(--accent);
 }
 
-/* Before an imported page replaces this one. */
-#replace {
+/* Before an imported page replaces this one, and before a module is closed. */
+:is(#replace, #confirm) {
   max-width: min(400px, calc(100vw - 32px));
   margin: auto; /* centred, which the reset's margin took away */
   padding: 10px 14px;
@@ -447,17 +453,17 @@ main {
   outline: 1px solid #888;
   outline-offset: -4px;
 }
-#replace::backdrop {
+:is(#replace, #confirm)::backdrop {
   background: rgb(0 0 0 / 0.3);
 }
-#replace h2 {
+:is(#replace, #confirm) h2 {
   margin-bottom: 6px;
   font-size: 13px;
 }
-#replace p {
+:is(#replace, #confirm) p {
   margin-bottom: 6px;
 }
-#replace .actions {
+:is(#replace, #confirm) .actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -465,6 +471,9 @@ main {
 }
 #replace .save-first {
   margin-right: auto;
+}
+#confirm .actions {
+  justify-content: flex-end;
 }
 
 #status {

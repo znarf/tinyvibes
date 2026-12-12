@@ -7,11 +7,20 @@
       name="description"
       content="Add items you have to do in a neat list, check'em when it's done, they'll remain with a line-through for a day then go away."
     />
+    <meta name="version" content="1.1" />
     <meta name="apiVersion" content="1.0" />
     <link rel="icon" href="img/todolist.svg" />
 
-    <!-- A to do list: a title, tasks ticked and struck through. -->
+    <!--
+      A to do list: each task a checkbox, its text, a pencil and a cross. A click on a task's text renames it, and the
+      text is what it is dragged by, to another place in the list (Alt and the up or down arrow, from the keyboard; a
+      grip, under a finger). "New To Do", at the bottom, adds one. A task ticked is struck through, and gone a day
+      later. The list has a title and a paper color.
+    -->
     <style>
+      .todo [hidden] {
+        display: none !important;
+      }
       .todo ul {
         margin: 0;
         padding: 0;
@@ -22,62 +31,132 @@
         align-items: center;
         gap: 4px;
         padding: 1px 0;
-        border-bottom: 1px solid #eff5ff;
+        border-bottom: 1px solid rgb(0 54 143 / 0.08);
       }
-      .todo li span {
+      .todo button {
+        border: 0;
+        padding: 0;
+        background: none;
+        font: inherit;
+        cursor: pointer;
+      }
+      /* A task's text, a blue link: clicked to rename, dragged to reorder. */
+      .todo .text {
         flex: 1;
         min-width: 0;
+        text-align: left;
+        color: #36c;
         overflow-wrap: anywhere;
       }
-      .todo .done span {
-        text-decoration: line-through;
-        color: #888;
+      .todo .text:hover {
+        text-decoration: underline;
       }
-      .todo li button {
-        border: 0;
+      .todo .done .text {
+        text-decoration: line-through;
+        color: #6b6b6b;
+      }
+      .todo .tool {
         padding: 0 2px;
-        background: none;
-        cursor: pointer;
         line-height: 0;
       }
-      .todo li:not(:hover, :focus-within) button {
-        visibility: hidden;
+      /* Under a finger, the text scrolls the page: the task is taken by this grip. */
+      .todo .grip {
+        display: none;
+        width: 14px;
+        align-self: stretch;
+        background: radial-gradient(circle, #8a9bb5 1px, transparent 1.5px) 50% 50% / 5px 5px;
+        touch-action: none;
       }
-      .todo form {
-        display: flex;
-        gap: 5px;
-        margin-top: 6px;
+      @media (hover: none) {
+        .todo .grip {
+          display: block;
+        }
       }
-      .todo form input {
+      /* With a pointer, the pencil and the cross show on the task it is over, or the keyboard is in. */
+      @media (hover: hover) {
+        .todo li:not(:hover, :focus-within) .tool {
+          visibility: hidden;
+        }
+      }
+      /* The task being moved: a red dashed outline. */
+      .todo li.moving {
+        outline: 1px dashed #f00;
+        background: rgb(255 255 255 / 0.6);
+      }
+      .todo.sorting,
+      .todo.sorting .text {
+        cursor: move;
+        user-select: none;
+      }
+      .todo .field {
         flex: 1;
         min-width: 0;
+        box-sizing: border-box;
         font: inherit;
       }
-      .todo form button {
-        font: inherit;
+      .todo .new {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 5px;
+        color: #36c;
+      }
+      .todo .new:hover {
+        text-decoration: underline;
+      }
+      .todo .add {
+        display: block;
+        width: 100%;
+        margin-top: 4px;
       }
       .todo .empty {
         margin: 0;
-        color: #888;
+        color: #6b6b6b;
+      }
+      .todo .say {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
     </style>
   </head>
   <body>
     <form id="preferences" hidden>
       <label>Title <input type="text" name="title" value="" /></label>
+      <label
+        >Color
+        <select name="color">
+          <option value="#ffffff" selected>White</option>
+          <option value="#ffffe0">Yellow</option>
+          <option value="#eeffe0">Green</option>
+          <option value="#ffe0e1">Pink</option>
+          <option value="#e0e0ff">Blue</option>
+          <option value="#fee8bd">Orange</option>
+        </select></label
+      >
       <input type="hidden" name="items" value="[]" />
     </form>
     <div class="todo">
       <p class="empty">Nothing to do!</p>
       <ul></ul>
-      <form>
-        <input name="task" aria-label="New task" placeholder="New task" maxlength="150" />
-        <button>Add</button>
-      </form>
+      <button type="button" class="new"><img src="img/plus.svg" alt="" />New To Do</button>
+      <input class="field add" aria-label="New To Do" placeholder="New To Do" maxlength="150" hidden />
+      <p class="say" role="status"></p>
     </div>
     <script>
       const DAY = 24 * 3600 * 1000;
       const Todo = {
+        el: (selector) => widget.body.querySelector(selector),
+        make(tag, props, ...children) {
+          const el = Object.assign(document.createElement(tag), props);
+          el.append(...children);
+          return el;
+        },
+        index: (li) => [...li.parentNode.children].indexOf(li),
         /** The tasks, `{ text, done }`, `done` the time it was ticked; those ticked over a day ago gone. */
         items() {
           let items;
@@ -90,57 +169,185 @@
             (item) => typeof item?.text === 'string' && !(item.done && Date.now() - item.done > DAY),
           );
         },
-        save(items) {
+        /** Keeps the tasks and draws them; `focus`, the task whose text then has the focus. */
+        save(items, focus) {
           widget.settings.set('items', JSON.stringify(items));
           Todo.draw();
+          if (focus !== undefined) Todo.el('ul').children[focus]?.querySelector('.text').focus();
         },
         draw() {
           const title = String(widget.settings.get('title') ?? '').trim();
           widget.setTitle(title ? `To Do List : ${title}` : 'To Do List');
+          document.documentElement.style.background = String(widget.settings.get('color') || '#ffffff');
           const items = Todo.items();
-          widget.body.querySelector('.empty').hidden = items.length > 0;
-          widget.body.querySelector('ul').replaceChildren(
-            ...items.map((item, index) => {
-              const box = document.createElement('input');
-              box.type = 'checkbox';
-              box.checked = Boolean(item.done);
-              box.setAttribute('aria-label', item.text);
-              box.addEventListener('change', () => {
-                const all = Todo.items();
-                all[index] = { ...item, done: box.checked ? Date.now() : 0 };
-                Todo.save(all);
-              });
-              const text = document.createElement('span');
-              text.textContent = item.text;
-              const remove = document.createElement('button');
-              remove.type = 'button';
-              remove.title = 'Delete';
-              remove.setAttribute('aria-label', `Delete ${item.text}`);
-              remove.innerHTML = '<img src="img/delete.svg" alt="">';
-              remove.addEventListener('click', () => Todo.save(Todo.items().filter((_, i) => i !== index)));
-              const li = document.createElement('li');
-              li.className = item.done ? 'done' : '';
-              li.append(box, text, remove);
-              return li;
+          Todo.el('.empty').hidden = items.length > 0;
+          Todo.el('ul').replaceChildren(...items.map(Todo.row));
+        },
+        /** A task's pencil or cross. */
+        tool(verb, name, onclick) {
+          const picture = Todo.make('img', { src: `img/${verb.toLowerCase()}.svg`, alt: '' });
+          return Todo.make('button', { type: 'button', className: 'tool', title: verb, ariaLabel: `${verb} ${name}`, onclick }, picture);
+        },
+        row(item, index) {
+          const box = Todo.make('input', { type: 'checkbox', checked: Boolean(item.done), ariaLabel: `Done: ${item.text}` });
+          box.addEventListener('change', () => {
+            const all = Todo.items();
+            all[index] = { ...item, done: box.checked ? Date.now() : 0 };
+            Todo.save(all);
+          });
+          const text = Todo.make(
+            'button',
+            { type: 'button', className: 'text', title: 'Rename, or drag to reorder', ariaKeyShortcuts: 'Alt+ArrowUp Alt+ArrowDown' },
+            item.text,
+          );
+          const li = Todo.make(
+            'li',
+            { className: item.done ? 'done' : '' },
+            Todo.make('span', { className: 'grip' }),
+            box,
+            text,
+            Todo.tool('Edit', item.text, () => Todo.rename(li)),
+            Todo.tool('Delete', item.text, () => {
+              const all = Todo.items().filter((_, i) => i !== index);
+              Todo.save(all, Math.min(index, all.length - 1));
+              if (!all.length) Todo.el('.new').focus();
             }),
           );
+          return li;
+        },
+        /** A task's text in a field, in its place: Enter or leaving keeps it, Escape doesn't. */
+        rename(li) {
+          const text = li.querySelector('.text');
+          if (!text) return; // being renamed already
+          const index = Todo.index(li);
+          const field = Todo.make('input', { className: 'field', maxLength: 150, value: text.textContent, ariaLabel: `Rename ${text.textContent}` });
+          let left = false;
+          const end = (keep, focus) => {
+            if (left) return;
+            left = true;
+            const all = Todo.items();
+            const value = field.value.trim();
+            if (keep && value && all[index]) all[index] = { ...all[index], text: value };
+            Todo.save(all, focus ? index : undefined);
+          };
+          field.addEventListener('keydown', (event) => {
+            // Enter's default is prevented: it would go on to the task's text, focused again, and open it anew.
+            if (event.key === 'Enter') (event.preventDefault(), end(true, true));
+            if (event.key === 'Escape') (event.stopPropagation(), end(false, true));
+          });
+          field.addEventListener('blur', () => end(true, false));
+          text.replaceWith(field);
+          field.focus();
+          field.select();
+        },
+        /** Puts the task at `from` at `to`, and says so. */
+        move(from, to) {
+          const all = Todo.items();
+          if (to < 0 || to >= all.length || from === to) return;
+          const [item] = all.splice(from, 1);
+          all.splice(to, 0, item);
+          Todo.save(all, to);
+          Todo.el('.say').textContent = `${item.text}, moved to ${to + 1} of ${all.length}.`;
+        },
+        /** A task taken by its text (or its grip): 4 pixels on, it is a drag, and the click that ends it renames nothing. */
+        drag(list) {
+          let taken = null; // { li, from, y, moving, id }
+          let dragged = false;
+          list.addEventListener('pointerdown', (event) => {
+            const handle = event.target.closest('.text, .grip');
+            if (!handle || event.button !== 0) return;
+            if (event.pointerType === 'touch' && !handle.matches('.grip')) return;
+            const li = handle.closest('li');
+            taken = { li, from: Todo.index(li), y: event.clientY, moving: false, id: event.pointerId };
+          });
+          list.addEventListener('pointermove', (event) => {
+            if (!taken || event.pointerId !== taken.id) return;
+            if (!taken.moving) {
+              if (Math.abs(event.clientY - taken.y) < 4) return;
+              taken.moving = true;
+              list.setPointerCapture(taken.id);
+              taken.li.classList.add('moving');
+              Todo.el('.todo').classList.add('sorting');
+            }
+            const rows = [...list.children];
+            const over = rows.find((row) => {
+              const box = row.getBoundingClientRect();
+              return row !== taken.li && event.clientY >= box.top && event.clientY < box.bottom;
+            });
+            if (over) list.insertBefore(taken.li, rows.indexOf(over) > rows.indexOf(taken.li) ? over.nextSibling : over);
+          });
+          const drop = (event) => {
+            if (!taken || event.pointerId !== taken.id) return;
+            const { li, from, moving } = taken;
+            taken = null;
+            if (!moving) return;
+            dragged = true;
+            setTimeout(() => (dragged = false), 0);
+            Todo.el('.todo').classList.remove('sorting');
+            const to = Todo.index(li);
+            if (event.type === 'pointerup' && to !== from) Todo.move(from, to);
+            else Todo.draw();
+          };
+          list.addEventListener('pointerup', drop);
+          list.addEventListener('pointercancel', drop);
+          const swallow = (event) => dragged && (event.stopPropagation(), event.preventDefault());
+          list.addEventListener('click', swallow, true);
+        },
+        /** "New To Do": a field in its place; Enter adds the task and waits for the next, Escape or leaving closes it. */
+        adding() {
+          const link = Todo.el('.new');
+          const field = Todo.el('.add');
+          const add = () => {
+            const text = field.value.trim();
+            field.value = '';
+            if (text) Todo.save([...Todo.items(), { text, done: 0 }]);
+          };
+          const close = (focus) => {
+            if (field.hidden) return;
+            field.hidden = true;
+            link.hidden = false;
+            if (focus) link.focus();
+          };
+          link.addEventListener('click', () => {
+            link.hidden = true;
+            field.hidden = false;
+            field.focus();
+          });
+          field.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') (event.preventDefault(), add());
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              field.value = '';
+              close(true);
+            }
+          });
+          field.addEventListener('blur', () => {
+            add();
+            close(false);
+          });
         },
       };
       widget.addEventListener('load', () => {
-        const form = widget.body.querySelector('form');
-        form.addEventListener('submit', (event) => {
-          event.preventDefault();
-          const text = form.elements.task.value.trim();
-          if (!text) return;
-          Todo.save([...Todo.items(), { text, done: 0 }]);
-          form.elements.task.value = '';
-          form.elements.task.focus();
+        const list = Todo.el('ul');
+        Todo.drag(list);
+        list.addEventListener('click', (event) => {
+          const text = event.target.closest('.text');
+          if (text) Todo.rename(text.closest('li'));
         });
+        list.addEventListener('keydown', (event) => {
+          const text = event.target.closest('.text');
+          if (!text || !event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          const from = Todo.index(text.closest('li'));
+          Todo.move(from, from + (event.key === 'ArrowUp' ? -1 : 1));
+        });
+        Todo.adding();
         Todo.draw();
       });
       widget.addEventListener('settingschange', (event) => {
         event.preventDefault();
-        Todo.draw();
+        // A task being renamed keeps its field: its own tasks kept don't draw over it.
+        if (!Todo.el('li .field')) Todo.draw();
       });
       widget.addEventListener('refresh', Todo.draw);
     </script>
